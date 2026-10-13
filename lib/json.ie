@@ -8,25 +8,32 @@
 def load(filename, *pluck, as_table:False):
 	j: json_load(filename)
 	if as_table or len(pluck):
-		return self.table(j,*pluck)
+		return rows_table(j,pluck)
 	return j
 
 def table(j,*pluck):
+	return rows_table(j,pluck)
+
+# `table` and `load` are builtins, so a call by those names here reaches the builtin, not the
+# functions above: they share this one.
+def rows_table(j,pluck):
 	if type(j)="dict":
 		return table(j)
-	n:0
-	d:{}
+	ks:[]
 	for r in j:
 		for k,v in r:
-			if len(pluck) and not(k in pluck):
-				continue
-			if not(k in d):
-				a:[]
-				while len(a) < n:
-					a.append(None)
-				d[k]:a
-			d[k].append(v)
-		n:n+1
+			if not(k in ks) and (not(len(pluck)) or k in pluck):
+				ks.append(k)
+	d:{}
+	for k in ks:
+		c:[]
+		for r in j:
+			if k in r:
+				c.append(r[k])
+			else:
+				c.append(None)
+		d[k]:c
 	return table(d)
 
-save : json_dump
+def save(obj, filename):
+	return json_dump(obj, filename)

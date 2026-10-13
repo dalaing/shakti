@@ -211,6 +211,9 @@ r : select id, amount by dept from t where amount > 15
 **Note:** After a name, write `n(-1)` to pass a negative argument. `x -1`
 subtracts; `abs -1.2` is juxtaposition (`abs(-1.2)`).
 
+Unary `-` and `not` apply after calls, indexing and attributes, as in Python:
+`-abs(3)` is `-3`, `-x[0]` and `-p.x` negate the item.
+
 ## Decorators
 
 Leading `@` decorates the following `def`, `class`, or name assignment.

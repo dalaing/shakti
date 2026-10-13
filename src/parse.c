@@ -129,6 +129,7 @@ static Node *parse_insert(Lexer *l);
 static Node *parse_join(Lexer *l, Node *left);
 static Node *parse_union_outer(Lexer *l, Node *left, int ntype);
 static Node *parse_atom(Lexer *l);
+static Node *parse_postfix(Lexer *l);
 
 static int is_jux_arg_token(int tt) {
     return tt == T_NAME_ || tt == T_INT_ || tt == T_FLOAT_ || tt == T_DATETIME_
@@ -166,6 +167,13 @@ static Node *parse_call_arg(Lexer *l) {
 }
 
 static Node *parse_jux_arg(Lexer *l) {
+    /* A signed literal is one argument or vector item: `f x -1`, `1 -2 3`. */
+    if (lex_peek(l).type == T_MINUS_) {
+        lex_next(l);
+        Node *n = node_new(N_UNOP); n->op = OP_NEG;
+        node_add(n, parse_atom(l));
+        return n;
+    }
     return parse_atom(l);
 }
 
@@ -260,14 +268,15 @@ static Node *parse_atom_body(Lexer *l) {
         expect(l, T_RBRACE_);
         return n;
     }
+    /* Calls, indexing and attributes bind tighter than a prefix operator: -f(x) is -(f(x)). */
     case T_MINUS_: {
         n = node_new(N_UNOP); n->op = OP_NEG;
-        node_add(n, parse_atom(l));
+        node_add(n, parse_postfix(l));
         return n;
     }
     case T_NOT_: {
         n = node_new(N_UNOP); n->op = OP_NOT;
-        node_add(n, parse_atom(l));
+        node_add(n, parse_postfix(l));
         return n;
     }
     case T_LAMBDA_: {

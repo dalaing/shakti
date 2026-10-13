@@ -1097,6 +1097,8 @@ V *eval(Node *n, Env *e) {
             if(a->t==T_FVEC) { V *r=v_fvec(a->n); for(int64_t i=0;i<a->n;i++) r->F[i]=-a->F[i]; v_free(a); return r; }
             if(a->t==T_IMAT) { int64_t ne=a->n*mat_cols(a); V *r=v_imat(a->n,mat_cols(a)); for(int64_t i=0;i<ne;i++) r->J[i]=-a->J[i]; v_free(a); return r; }
             if(a->t==T_FMAT) { int64_t ne=a->n*mat_cols(a); V *r=v_fmat(a->n,mat_cols(a)); for(int64_t i=0;i<ne;i++) r->F[i]=-a->F[i]; v_free(a); return r; }
+            /* A list[char] or matrix[char] negates as its codes, as a char does: 0 - a. */
+            if(a->t==T_CVEC||a->t==T_CMAT) { V *z=v_int(0); V *r=vec_binop(z,a,OP_SUB); v_free(z); v_free(a); return r; }
         }
         if(n->op == OP_NOT) { int r = !is_truthy(a); v_free(a); return v_bool(r); }
         v_free(a);

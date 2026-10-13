@@ -58,6 +58,48 @@ double to_float(V *v) {
     P(v->t==T_BOOL,(double)v->j)
     return 0;
 }
+static int is_num_vec_t(int t) {
+    return t == T_IVEC || t == T_FVEC || t == T_CVEC;
+}
+static int is_num_t(int t) {
+    return t == T_INT || t == T_FLOAT || t == T_CHAR || is_num_vec_t(t) ||
+           t == T_IMAT || t == T_FMAT || t == T_CMAT;
+}
+/* A char is a number in arithmetic, its code (as `char(65) + 1` is 66 and `[char(65), 1]` is a
+ * list[int]): a list[char] or matrix[char] acts as the list[int] or matrix[int] of its codes, and a
+ * char beside a vector or matrix as an int. */
+static V *char_codes(V *v) {
+    if (v->t == T_CVEC) {
+        V *r = v_ivec(v->n);
+        for (int64_t i = 0; i < v->n; i++) r->J[i] = v->B[i];
+        return r;
+    }
+    if (v->t == T_CMAT) {
+        int64_t ne = v->n * mat_cols(v);
+        V *r = v_imat(v->n, mat_cols(v));
+        for (int64_t i = 0; i < ne; i++) r->J[i] = v->B[i];
+        return r;
+    }
+    if (v->t == T_CHAR) return v_int(v->j);
+    return v_ref(v);
+}
+/* Whether a op b goes through char_codes: numbers, one of them a list[char] or matrix[char] or a
+ * char beside a vector or matrix (two atoms take chars as ints already), and not a vector beside a
+ * matrix (unsupported, reported with the operands' own types). */
+static int chars_as_codes(V *a, V *b) {
+    int at = a->t, bt = b->t;
+    if (!is_num_t(at) || !is_num_t(bt)) return 0;
+    if ((is_num_vec_t(at) && is_mat_t(bt)) || (is_mat_t(at) && is_num_vec_t(bt))) return 0;
+    if (at == T_CVEC || at == T_CMAT || bt == T_CVEC || bt == T_CMAT) return 1;
+    return (at == T_CHAR && (is_num_vec_t(bt) || is_mat_t(bt))) ||
+           (bt == T_CHAR && (is_num_vec_t(at) || is_mat_t(at)));
+}
+static V *binop_codes(V *a, V *b, int op) {
+    V *ca = char_codes(a), *cb = char_codes(b);
+    V *r = vec_binop(ca, cb, op);
+    v_free(ca); v_free(cb);
+    return r;
+}
 static double i64_floordiv_f(int64_t x, int64_t y) {
     if (!y) return 0;
     if (i64_pair_promotes(x, y)) return -(double)INT64_MIN;
@@ -76,6 +118,7 @@ V *mat_binop(V *a, V *b, int op) {
     if (!is_mat_t(a->t) && !is_mat_t(b->t)) return NULL;
     if (a->t == T_BMAT || b->t == T_BMAT)
         return v_err("arithmetic not supported on matrix[bool]");
+    if (chars_as_codes(a, b)) return binop_codes(a, b, op);
     if (a->t == T_CMAT || b->t == T_CMAT)
         return v_err("arithmetic not supported on matrix[char]");
     if (is_mat_t(a->t) && (b->t == T_INT || b->t == T_FLOAT || b->t == T_CHAR)) {
@@ -198,6 +241,7 @@ V *vec_binop(V *a, V *b, int op) {
         V *r = mat_binop(a, b, op);
         if (r) return r;
     }
+    if (chars_as_codes(a, b)) return binop_codes(a, b, op);
     /* Scalars broadcast. Two vectors must be the same length. */
     if (is_arith_vec(a->t) && is_arith_vec(b->t) && a->n != b->n)
         return v_err("length mismatch");
@@ -223,21 +267,6 @@ V *vec_binop(V *a, V *b, int op) {
         case OP_MOD:
             for (int64_t i = 0; i < n; i++) rj[i] = i64_mod(aj[i], bj[i]);
             break;
-        default: break;
-        }
-        return r;
-    }
-    if (a->t == T_CVEC && b->t == T_CVEC && op != OP_DIV && op != OP_POW) {
-        int64_t n = a->n;
-        V *r = v_cvec(n);
-        const unsigned char *ac = a->B, *bc = b->B;
-        unsigned char *rc = r->B;
-        switch (op) {
-        case OP_ADD: for (int64_t i = 0; i < n; i++) rc[i] = ac[i] + bc[i]; break;
-        case OP_SUB: for (int64_t i = 0; i < n; i++) rc[i] = ac[i] - bc[i]; break;
-        case OP_MUL: for (int64_t i = 0; i < n; i++) rc[i] = ac[i] * bc[i]; break;
-        case OP_FLOORDIV: for (int64_t i = 0; i < n; i++) rc[i] = bc[i] ? ac[i] / bc[i] : 0; break;
-        case OP_MOD: for (int64_t i = 0; i < n; i++) rc[i] = bc[i] ? ac[i] % bc[i] : 0; break;
         default: break;
         }
         return r;
@@ -268,21 +297,6 @@ V *vec_binop(V *a, V *b, int op) {
         }
         return r;
     }
-    if (a->t == T_CVEC && (b->t == T_INT || b->t == T_CHAR) && op != OP_DIV && op != OP_POW) {
-        int64_t n = a->n, y = b->j;
-        V *r = v_cvec(n);
-        const unsigned char *ac = a->B;
-        unsigned char *rc = r->B;
-        switch (op) {
-        case OP_ADD: for (int64_t i = 0; i < n; i++) rc[i] = ac[i] + y; break;
-        case OP_SUB: for (int64_t i = 0; i < n; i++) rc[i] = ac[i] - y; break;
-        case OP_MUL: for (int64_t i = 0; i < n; i++) rc[i] = ac[i] * y; break;
-        case OP_FLOORDIV: for (int64_t i = 0; i < n; i++) rc[i] = y ? ac[i] / y : 0; break;
-        case OP_MOD: for (int64_t i = 0; i < n; i++) rc[i] = y ? ac[i] % y : 0; break;
-        default: break;
-        }
-        return r;
-    }
     if (a->t == T_INT && b->t == T_IVEC && op != OP_DIV && op != OP_POW) {
         int64_t n = b->n, x = a->j;
         V *r = v_ivec(n);
@@ -305,21 +319,6 @@ V *vec_binop(V *a, V *b, int op) {
         case OP_MOD:
             for (int64_t i = 0; i < n; i++) rj[i] = i64_mod(x, bj[i]);
             break;
-        default: break;
-        }
-        return r;
-    }
-    if ((a->t == T_INT || a->t == T_CHAR) && b->t == T_CVEC && op != OP_DIV && op != OP_POW) {
-        int64_t n = b->n, x = a->j;
-        V *r = v_cvec(n);
-        const unsigned char *bc = b->B;
-        unsigned char *rc = r->B;
-        switch (op) {
-        case OP_ADD: for (int64_t i = 0; i < n; i++) rc[i] = x + bc[i]; break;
-        case OP_SUB: for (int64_t i = 0; i < n; i++) rc[i] = x - bc[i]; break;
-        case OP_MUL: for (int64_t i = 0; i < n; i++) rc[i] = x * bc[i]; break;
-        case OP_FLOORDIV: for (int64_t i = 0; i < n; i++) rc[i] = bc[i] ? x / bc[i] : 0; break;
-        case OP_MOD: for (int64_t i = 0; i < n; i++) rc[i] = bc[i] ? x % bc[i] : 0; break;
         default: break;
         }
         return r;

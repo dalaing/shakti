@@ -356,6 +356,10 @@ print(dot(a, b))       # prefer this on large vectors
 print(sum(a * b))      # same math; allocates a * b first
 ```
 
+In arithmetic a char is its code (`char(65) + 1` is `66`): a `list[char]` or `matrix[char]` with a
+number acts as the `list[int]` or `matrix[int]` of its codes (`0c41 + 1` is `[66]`, `0c41 + 1.5`
+is `[66.5]`), and a char with a vector as an int (`[1, 2] + char(65)` is `[66, 67]`).
+
 `.` selects attributes or columns. `dot(a, b)` is inner product.
 `mmul(a, b)` is matrix multiply. Leading `@` decorates; expression `@` is each.
 

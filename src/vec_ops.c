@@ -3,6 +3,15 @@
 #include "mat_simd.h"
 #include "i64bin.h"
 
+/* Source spelling of an arithmetic operator, for error messages. */
+static const char *binop_name(int op) {
+    switch (op) {
+    case OP_ADD: return "+"; case OP_SUB: return "-"; case OP_MUL: return "*";
+    case OP_DIV: return "/"; case OP_FLOORDIV: return "//"; case OP_MOD: return "%";
+    case OP_POW: return "**";
+    default: return "?";
+    }
+}
 int is_truthy(V *v) {
     P(!v,0)
     switch(v->t) {
@@ -146,7 +155,7 @@ V *mat_binop(V *a, V *b, int op) {
         return r;
     }
     if (!is_mat_t(a->t) || !is_mat_t(b->t))
-        return v_errf("unsupported operand types for op %d: %s and %s", op, type_name(a->t), type_name(b->t));
+        return v_errf("unsupported operand types for %s: %s and %s", binop_name(op), type_name(a->t), type_name(b->t));
     if (a->n != b->n || mat_cols(a) != mat_cols(b))
         return v_err("matrix shape mismatch");
     int64_t ne = a->n * mat_cols(a);
@@ -494,7 +503,7 @@ V *vec_binop(V *a, V *b, int op) {
         for(int64_t i=0;i<b->n;i++) r->L[a->n+i] = v_ref(b->L[i]);
         return r;
     }
-    return v_errf("unsupported operand types for op %d: %s and %s", op, type_name(a->t), type_name(b->t));
+    return v_errf("unsupported operand types for %s: %s and %s", binop_name(op), type_name(a->t), type_name(b->t));
     #undef VEC_BIN
 }
 V *vec_cmp(V *a, V *b, int op) {

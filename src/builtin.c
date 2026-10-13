@@ -2545,8 +2545,12 @@ V *builtin_call(const char *name,V **args,int nargs,V **kwn,V **kwv,int nkw,Env 
         else if(cond->t==T_FLOAT)ok=cond->f!=0;else if(cond->t==T_STR)ok=cond->s[0]!=0;
         else if(cond->t==T_NIL || cond->t==T_ERR)ok=0;else ok=1;
         if(!ok){
+            /* Raise like `raise`: try/except and eval() catch it; uncaught, the
+             * top level prints it bare and exits 1 (shakti_print_error). */
             const char *msg=nargs>1&&args[1]->t==T_STR?args[1]->s:"assertion failed";
-            fprintf(stderr,"AssertionError: %s\n",msg);exit(1);}
+            g_error=1;
+            if(g_error_val) v_free(g_error_val);
+            g_error_val=v_errf("AssertionError: %s",msg);}
         return v_nil();}
     if(!strcmp(name,"save_context")){
         P(nargs<1 || args[0]->t != T_STR,v_err("save_context(path)"))

@@ -237,7 +237,8 @@ int shakti_lang_main(int argc, char **argv) {
     if(cmd) {
         Node *prog = parse(cmd);
         V *r = eval(prog, global);
-        if(g_error && g_error_val) { fprintf(stderr, "Error: %s\n", g_error_val->s); v_free(g_error_val); g_error_val=NULL; }
+        int assert_failed = 0;
+        if(g_error && g_error_val) { assert_failed = shakti_print_error(g_error_val->s); v_free(g_error_val); g_error_val=NULL; }
         if(r && r->t == T_ERR) fprintf(stderr, "Error: %s\n", r->s);
         if(!shakti_prog_silent_last(prog) && r && r->t != T_NIL && r->t != T_ERR) {
             print_val(r, stdout, 1);
@@ -246,6 +247,7 @@ int shakti_lang_main(int argc, char **argv) {
         v_free(r);
         shakti_clear_flow();
         node_free(prog);
+        if(assert_failed && !interactive) { env_free(global); return 1; }
         if(interactive) run_repl(global);
     } else if(i < argc) {
         if (shakti_require_ie(argv[i])) { env_free(global); return 2; }
@@ -267,7 +269,7 @@ int shakti_lang_main(int argc, char **argv) {
         V *r = eval(prog, global);
         shakti_clear_flow();
         int script_err = g_error || (r && r->t == T_ERR);
-        if(g_error && g_error_val) { fprintf(stderr, "Error: %s\n", g_error_val->s); v_free(g_error_val); g_error_val=NULL; }
+        if(g_error && g_error_val) { shakti_print_error(g_error_val->s); v_free(g_error_val); g_error_val=NULL; }
         if(r && r->t == T_ERR) fprintf(stderr, "Error: %s\n", r->s);
         v_free(r);
         node_free(prog);

@@ -39,6 +39,13 @@ int shakti_prog_silent_last(Node *prog) {
     P(!prog || prog->type != N_BLOCK || prog->nch <= 0,0)
     return shakti_stmt_silent(prog->ch[prog->nch - 1]);
 }
+/* Report an uncaught raised error; a failed assert prints as `AssertionError: …`
+ * with no `Error:` prefix. Returns 1 for a failed assert. */
+int shakti_print_error(const char *msg) {
+    int is_assert = !strncmp(msg, "AssertionError: ", 16);
+    fprintf(stderr, is_assert ? "%s\n" : "Error: %s\n", msg);
+    return is_assert;
+}
 
 static int needs_more(const char *line) {
     size_t len = strlen(line);
@@ -555,7 +562,7 @@ void run_repl(Env *e) {
         if(!prog) continue;
         V *result = eval(prog, e);
         if(g_error) {
-            if(g_error_val) { fprintf(stderr, "Error: %s\n", g_error_val->s); v_free(g_error_val); g_error_val=NULL; }
+            if(g_error_val) { shakti_print_error(g_error_val->s); v_free(g_error_val); g_error_val=NULL; }
             g_error = 0;
         } else if(!shakti_prog_silent_last(prog) && result && result->t != T_NIL && result->t != T_ERR) {
             print_val(result, stdout, 1);

@@ -74,6 +74,7 @@ V *do_import(const char *name, Env *e);
 V *require_sql(Env *e);
 
 int shakti_prog_silent_last(Node *prog);
+int shakti_print_error(const char *msg);
 void run_repl(Env *e);
 
 #endif /* SHAKTI_INTERNAL_H */

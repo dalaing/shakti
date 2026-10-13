@@ -361,9 +361,13 @@ void v_list_append_own(V *v, V *item);
 V *v_dict(V *keys, V *vals);
 V *v_dict_empty(void);
 V *v_dict_own(V *keys, V *vals);
+/* A dict from paired key/value lists where a repeated key keeps its first place and last value. */
+V *v_dict_unique(V *keys, V *vals);
 V *v_table(V *cols, V *data);
 V *v_table_own(V *cols, V *data);
 void v_dict_put(V *d, const char *key, V *val);
+/* Append the pair k: val to d (k is not in d already). */
+void v_dict_push(V *d, V *k, V *val);
 V *v_fn(V *params, V *defaults, Node *body_ast, Env *closure);
 V *v_datetime(int64_t ms_utc);
 V *v_ref(V *v);

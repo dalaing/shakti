@@ -939,7 +939,7 @@ V *eval(Node *n, Env *e) {
             keys->L[i] = eval(n->ch[i*2], e);
             vals->L[i] = eval(n->ch[i*2+1], e);
         })
-        V *r = v_dict(keys, vals);
+        V *r = v_dict_unique(keys, vals);
         v_free(keys); v_free(vals);
         return r;
     }

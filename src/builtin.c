@@ -1604,6 +1604,8 @@ static V *bi_table(V**a,in,V**kwn,V**kwv,int nkw){
     if(n==1&&a[0]->t==T_DICT){
         V*k=list_ref_elems(a[0]->keys),*v=list_ref_elems(a[0]->vals);
         V*r=v_table(k,v);v_free(k);v_free(v);return r;}
+    for(int i=0;i<nkw;i++)for(int j=i+1;j<nkw;j++)
+        P(!strcmp(kwn[i]->s,kwn[j]->s),v_errf("table: duplicate column '%s'",kwn[i]->s))
     if(nkw>0){V*p=v_list(nkw),*d=v_list(nkw);
         for(int i=0;i<nkw;i++){p->L[i]=v_ref(kwn[i]);d->L[i]=v_ref(kwv[i]);}
         V*r=v_table(p,d);v_free(p);v_free(d);return r;}

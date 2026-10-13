@@ -439,6 +439,8 @@ t : table(a:1 2; b:3 4)
 k : ktable(a:1, b:2)
 ```
 
+A dict holds each key once: in `{k: v, …}`, `dict(…)` and `json_loads`, a repeated key keeps its first place and takes the last value, as in Python (`{"a": 1, "b": 2, "a": 3}` is `{"a": 3, "b": 2}`). Column names in `table(…)` must differ; a repeated one is an error.
+
 ## I/O and JSON
 
 - `read(path)`, `write(path, text)`, `readlines(path)`

@@ -161,7 +161,7 @@ static V*parse_object(const char*s,const char**end_out,int depth){
   v_free(val);
   if(++count>SHAKTI_JSON_MAX_ELEMS){v_free(keys);v_free(vals);return v_err("json: too many object members");}
   s=skip_ws(e);
-  if(*s=='}'){*end_out=s+1;return v_dict_own(keys,vals);}
+  if(*s=='}'){V*r=v_dict_unique(keys,vals);v_free(keys);v_free(vals);*end_out=s+1;return r;}
   if(*s!=','){v_free(keys);v_free(vals);return v_err("json: expected , or }");}s=skip_ws(s+1);}}
 static V*parse_value(const char*s,const char**end_out,int depth){
  s=skip_ws(s);

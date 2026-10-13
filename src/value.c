@@ -710,6 +710,14 @@ void v_dict_set(V *d, const char *key, V *val) {
     d->n++; d->keys->n++; d->vals->n++;
     if (d->n > DICT_HT_MIN) dict_ht_rebuild(d);
 }
+/* Append the pair k: val to d; the caller has checked that k is not in d. */
+void v_dict_push(V *d, V *k, V *val) {
+    dict_side_reserve(d->keys);
+    dict_side_reserve(d->vals);
+    d->keys->L[d->n] = v_ref(k);
+    d->vals->L[d->n] = v_ref(val);
+    d->n++; d->keys->n++; d->vals->n++;
+}
 V *v_dict_get(V *d, const char *key) {
     P(d->t != T_DICT,NULL)
     if (d->_ht) {

@@ -754,13 +754,13 @@ V *bi_dict(V **a, int nargs, V **kwn, V **kwv, int nkw) {
             if (vl) v_free(vl);
             return v_err("dict(keys, values): keys and values must be lists or vectors");
         }
-        V *r = v_dict(kl, vl);
+        V *r = v_dict_unique(kl, vl);
         v_free(kl);
         v_free(vl);
         return r;
     }
     if (nkw > 0)
-        return bi_kv_from_kwargs(kwn, kwv, nkw, v_dict);
+        return bi_kv_from_kwargs(kwn, kwv, nkw, v_dict_unique);
     return v_err("dict()");
 }
 V *bi_ktable(V **a, int nargs, V **kwn, V **kwv, int nkw) {

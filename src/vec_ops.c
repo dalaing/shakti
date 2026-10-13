@@ -843,3 +843,57 @@ V *table_filter(V *tbl, V *mask) {
         return r;
     }
 }
+/* v_dict_unique matches non-string keys by `=`, so it lives with vec_cmp (value.c builds without it). */
+/* Hash of a non-string key for v_dict_unique: numbers hash by value, so 1, 1.0 and True meet
+ * (they are `=`, and lookup finds one by the other); other kinds share one hash. */
+static uint64_t dict_key_hash(V *k) {
+    double x;
+    uint64_t b;
+    if (k->t == T_INT || k->t == T_BOOL || k->t == T_CHAR) x = (double)k->j;
+    else if (k->t == T_FLOAT) x = k->f;
+    else return 0;
+    if (x == 0) x = 0;   /* -0.0 */
+    memcpy(&b, &x, sizeof b);
+    return (b ^ (b >> 29)) * 0x9E3779B97F4A7C15ull;
+}
+/* Build a dict as Python does: a repeated key keeps its first position and takes the last
+ * value. String keys match by text, as d[s] finds them; other keys by `=`, as d[k] does. */
+V *v_dict_unique(V *keys, V *vals) {
+    if (!keys || !vals || keys->t != T_LIST || vals->t != T_LIST || keys->n != vals->n)
+        return v_err("dict: bad shape");
+    V *d = v_dict_empty();
+    uint64_t cap = 16, *hs = NULL;
+    int64_t *slots = NULL;
+    W(cap < (uint64_t)keys->n * 2, cap <<= 1)
+    for (int64_t i = 0; i < keys->n; i++) {
+        V *k = keys->L[i], *x = vals->L[i];
+        if (k->t == T_STR) { v_dict_set(d, k->s, x); continue; }
+        if (!slots) {
+            slots = x_malloc(cap * sizeof *slots, "v_dict_unique");
+            hs = x_malloc(cap * sizeof *hs, "v_dict_unique");
+            memset(slots, 0xFF, cap * sizeof *slots);
+        }
+        uint64_t h = dict_key_hash(k), slot = h & (cap - 1);
+        int64_t at = -1;
+        while (slots[slot] >= 0) {
+            if (hs[slot] == h) {
+                V *c = vec_cmp(k, d->keys->L[slots[slot]], OP_EQ);
+                int eq = c->t == T_BOOL && c->j;
+                v_free(c);
+                if (eq) { at = slots[slot]; break; }
+            }
+            slot = (slot + 1) & (cap - 1);
+        }
+        if (at >= 0) {
+            v_free(d->vals->L[at]);
+            d->vals->L[at] = v_ref(x);
+            continue;
+        }
+        slots[slot] = d->n;
+        hs[slot] = h;
+        v_dict_push(d, k, x);
+    }
+    free(slots);
+    free(hs);
+    return d;
+}

@@ -1499,7 +1499,24 @@ V *eval(Node *n, Env *e) {
             if(obj->t == T_DICT) {
                 attr = v_dict_get(obj, method);
             }
-            if(attr && attr->t == T_FN) {
+            if(attr && attr->t == T_FN && attr->n == -1) {
+                /* a builtin held in a dict (or a module): call it as the builtin */
+                V **kwnames = calloc(nargs_total+1, sizeof(V*));
+                V **kwvals = calloc(nargs_total+1, sizeof(V*));
+                int nkw = 0;
+                for(int i=1; i<n->nch; i++) {
+                    if(n->ch[i]->type == N_KWARG) {
+                        kwnames[nkw] = v_str(n->ch[i]->sval);
+                        kwvals[nkw++] = eval(n->ch[i]->ch[0], e);
+                    }
+                }
+                V *r = builtin_call(attr->s, args, nargs, kwnames, kwvals, nkw, e);
+                v_free(obj);
+                for(int i=0;i<nargs;i++) v_free(args[i]);
+                for(int i=0;i<nkw;i++) { v_free(kwnames[i]); v_free(kwvals[i]); }
+                free(args); free(kwnames); free(kwvals);
+                return r;
+            } else if(attr && attr->t == T_FN) {
                 Env *call_env = env_new(attr->closure);
                 V *params = attr->params;
                 for(int i=0; i<params->n; i++) {
@@ -1614,6 +1631,15 @@ V *eval(Node *n, Env *e) {
             if(fn) fn = v_ref(fn);
         } else {
             fn = eval(fn_node, e);
+        }
+        if(fn && fn->t == T_FN && fn->n == -1) {
+            /* a builtin held in a variable (w: len): call it as the builtin */
+            V *r = builtin_call(fn->s, args, nargs, kwnames, kwvals, nkw, e);
+            v_free(fn);
+            for(int i=0;i<nargs;i++) v_free(args[i]);
+            for(int i=0;i<nkw;i++) { v_free(kwnames[i]); v_free(kwvals[i]); }
+            free(args); free(kwnames); free(kwvals);
+            return r;
         }
         if (fn && fn->t == T_SUBPROCESS) {
             V *result;

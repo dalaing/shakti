@@ -145,9 +145,11 @@ static void http_respond(int fd, int code, const char *status,
     if (body && blen > 0) conn_write(fd, body, (size_t)blen);
 }
 
-static V *server_invoke_fn(V *fn, V **args, int nargs) {
+static V *server_invoke_fn(V *fn, V **args, int nargs, Env *e) {
     if (!fn || fn->t != T_FN)
         return v_err("not callable");
+    if (fn->n == -1)
+        return builtin_call(fn->s, args, nargs, NULL, NULL, 0, e);
     Env *call_env = env_new(fn->closure);
     V *params = fn->params;
     for (int i = 0; i < params->n; i++) {
@@ -344,7 +346,7 @@ static V *dispatch_rpc(Env *global, const char *body) {
         V *a2 = id;
         if (!a2) { nili = v_nil(); a2 = nili; }
         V *args[3] = {method, a1, a2};
-        V *r = server_invoke_fn(handler, args, 3);
+        V *r = server_invoke_fn(handler, args, 3, global);
         if (nilp) v_free(nilp);
         if (nili) v_free(nili);
         if (notification) {
@@ -401,7 +403,7 @@ static V *dispatch_request(Env *global, const char *method, const char *path,
     V *a2 = v_str(body ? body : "");
     V *a3 = v_str(content_type ? content_type : "");
     V *args[4] = {a0, a1, a2, a3};
-    V *r = server_invoke_fn(handler, args, 4);
+    V *r = server_invoke_fn(handler, args, 4, global);
     v_free(a0);
     v_free(a1);
     v_free(a2);

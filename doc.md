@@ -315,7 +315,8 @@ Leading `@` decorates. `mmul(a, b)` multiplies matrices.
 
 ## Lists
 
-`len(x)` counts items in a list, vector, or string, and rows in a matrix.
+`len(x)` counts items in a list, vector, or string, and rows in a matrix. `len` of an error value
+is that error.
 
 | Call | Meaning |
 |------|---------|

@@ -388,6 +388,7 @@ static V *bi_print(V**a,in,V**kwn,V**kwv,int nkw){
     printf("%s",end);fflush(stdout);return v_nil();}
 static V *bi_len(V**a,in){
     P(n<1,v_err("len()"))V*v=a[0];
+    P(v->t==T_ERR,v_ref(v))
     P(v->t==T_STR,v_int(strlen(v->s)))
     P(is_vec_t(v->t)||v->t==T_LIST||is_mat_t(v->t),v_int(v->n))
     P(v->t==T_DICT||v->t==T_TABLE,v_int(v->n))

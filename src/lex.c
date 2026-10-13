@@ -58,30 +58,18 @@ int lex_peek_is_signed_literal(Lexer *l) {
     if (l->peek.type != T_MINUS_)
         return 0;
     /* k/q signed-literal convention: whitespace before the '-', none after,
-     * digit immediately following. That keeps `abs -1.2` and `1 -2 3` as
-     * jux/vector forms while letting both `x - 1` and `x-1` be subtraction. */
+     * digit immediately following. That keeps `1 -2 3` a vector form while
+     * letting both `x - 1` and `x-1` be subtraction. */
     if (l->pos >= 2) {
         char prev = l->src[l->pos - 2];
         if (prev != ' ' && prev != '\t') return 0;
     }
     return lex_src_is_digit_start(l, l->pos);
 }
+/* After a name, call or attribute, a signed literal subtracts whatever literal it is: `x -1`,
+ * `abs -1.2` and `x -0x41` are `x - 1`, `abs - 1.2` and `x - 0x41`; `f(-1)` passes a negative. */
 int lex_peek_minus_is_subtraction(Lexer *l) {
-    if (!l->has_peek)
-        lex_peek(l);
-    if (l->peek.type != T_MINUS_ || !lex_peek_is_signed_literal(l))
-        return 0;
-    size_t save_pos = l->pos;
-    int save_line = l->line;
-    int save_peek = l->has_peek;
-    Token save_tok = l->peek;
-    (void)lex_next(l);
-    Token t = lex_peek(l);
-    l->pos = save_pos;
-    l->line = save_line;
-    l->has_peek = save_peek;
-    l->peek = save_tok;
-    return t.type == T_INT_;
+    return lex_peek_is_signed_literal(l);
 }
 static Token lex_fstring(Lexer *l) {
     const char *s = l->src;

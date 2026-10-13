@@ -26,7 +26,7 @@ def asciiz(a):
 		if type(c)="str":
 			s+=c
 		else:
-			s+=chr(c)
+			s+=chr(int(c))
 	return s
 
 u16:lambda x:x[1]+x[0]*256
@@ -97,18 +97,30 @@ class Note:
 			fx:hu[self.fx]+hu[self.param[0]]+hu[self.param[1]]
 		return nt+" "+sn+" "+fx
 
+# load(filename): filename may also be the file's bytes (list[char]). read() returns a str cut at
+# the first 0 byte, and a mod file has many, so a path only loads a file with none.
 def load(filename):
-	m:read(filename)
+	m:filename
+	if type(m)="str":
+		m:read(m)
 	samples:[]
 	p:20
 	for i in range(31):
-		s:Sample(id:i+1,name:m[p:p+22],length:u16(m[p+22:p+24]),finetune:m[24],volume:int(m[25]),restart:u16(m[p+26:p+28]),repeatlength:u16(m[p+28:p+30]))
-		samples.push(s)
+		# lengths and loop points are stored in 16-bit words; keep them in bytes
+		s:Sample(id:i+1,name:m[p:p+22],length:2*u16(m[p+22:p+24]),finetune:m[p+24],volume:int(m[p+25]),restart:2*u16(m[p+26:p+28]),repeatlength:2*u16(m[p+28:p+30]))
+		samples.append(s)
 		p+=30
-	tracks:map(int,m[p+2:p+m[p]])
+	tracks:[]
+	for c in m[p+2:p+2+int(m[p])]:
+		tracks.append(int(c))
+	# the file holds every pattern the 128-entry order table names, played or not
+	npat:0
+	for c in m[p+2:p+130]:
+		if int(c)>=npat:
+			npat:int(c)+1
 	patterns:[]
 	p+=134
-	for j in range(1+max(tracks)):
+	for j in range(npat):
 		rows:[av(64),av(64),av(64),av(64)]
 		for i in range(256):
 			c:i%4

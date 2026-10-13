@@ -180,6 +180,9 @@ inlining is recovered with LTO on the default link (see [README build](README.md
 - **Compare** with `=` — `if x = 1:`, `while i < len(s):`
 - Dict literals and slices keep `:` — `{k: v}`, `a[1:3]`
 - `==` is not supported
+- `//` floors and `%` takes the divisor's sign, as in Python, for ints and floats,
+  scalars, vectors and matrices alike: `-7 // 2` is `-4`, `-7 % 2` is `1`,
+  `-7.5 % 2` is `0.5`
 - Integer bitwise helpers: `band(a,b)`, `bor(a,b)`, `bxor(a,b)`, `bnot(a)`,
   `shl(a,b)`, `shr(a,b)` — `shl`/`shr` are logical shifts on the low 64 bits;
   shift counts must be in `0..63`

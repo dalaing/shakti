@@ -24,6 +24,11 @@
 #define MADV_HUGEPAGE 14
 #endif
 
+#if defined(__APPLE__)
+/* libSystem exports fdatasync but the macOS SDK headers do not declare it. */
+int fdatasync(int);
+#endif
+
 #if defined(SHAKTI_HAVE_LIBURING)
 #include <liburing.h>
 #endif

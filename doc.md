@@ -338,6 +338,8 @@ print(len(xs))                # 5
 
 `xs[i:j]` is a sublist. `xs[n:]` drops the first `n` items.
 
+`list[](n)` is a `list` of `n` `None`s.
+
 ## Vectors
 
 `range(n)` builds an `ivec` `[0, 1, …, n - 1]`. Element-wise `+`, `-`, `*`, `/`, `//`, `%` work on matching-length `ivec` / `fvec` pairs (and scalar broadcast).

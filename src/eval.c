@@ -1453,7 +1453,18 @@ V *eval(Node *n, Env *e) {
                 case T_CMAT: return v_cmat(x,0);
                 case T_FMAT: return v_fmat(x,0);
                 case T_IMAT: return v_imat(x,0);
-                case T_LIST: return v_list(x);
+                case T_LIST: {
+                    /* n None items.  The items share one None, and a new
+                       one starts every 2^30 items, so its int refcount has
+                       room for later reads. */
+                    V *r = v_list(x), *nil = NULL;
+                    for (long long i = 0; i < x; i++) {
+                        if ((i & ((1LL << 30) - 1)) == 0) { v_free(nil); nil = v_nil(); }
+                        r->L[i] = v_ref(nil);
+                    }
+                    v_free(nil);
+                    return r;
+                }
                 default: return v_err("bad typed constructor");
                 }
             }

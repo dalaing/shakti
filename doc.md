@@ -463,6 +463,7 @@ k : ktable(a:1, b:2)
 
 - REPL: `\q` or `\q N` — terminate the process with integer status (default `0`). Invalid `\q` args print `usage: \q [N]` and stay in the REPL.
 - Soft leave: type `quit` or `exit` to leave the REPL loop without forcing a non-zero status.
+- `exit()` / `exit(n)` — end the process with status `n` (an int, default `0`), from a script, a `-c` program or the REPL, as `\q N` does. Anything else is an error value.
 - Other meta-commands: `\d` / `\help` / `help` (grammar card [`IE.txt`](IE.txt)), `\v` (vars), `\w` (names). See [REPL](#repl) under the CLI section.
 
 ## Tables from files

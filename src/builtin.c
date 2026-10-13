@@ -329,7 +329,7 @@ static const char *BUILTINS[] = {
     "sorted","any","all","isinstance","hasattr","getattr",
     "char","chr","ord","hex",
     "dict","ktable","set",
-    "next","assert",
+    "next","assert","exit",
     "datetime","format_datetime","date","format_date","time_ms","format_time",
     "save_context","load_context",
     "talk_listen","talk_set_locale","talk_set_model",
@@ -2548,6 +2548,13 @@ V *builtin_call(const char *name,V **args,int nargs,V **kwn,V **kwv,int nkw,Env 
             const char *msg=nargs>1&&args[1]->t==T_STR?args[1]->s:"assertion failed";
             fprintf(stderr,"AssertionError: %s\n",msg);exit(1);}
         return v_nil();}
+    /* exit(n=0): end the process with status n, as \q N does in the REPL. */
+    if(!strcmp(name,"exit")){
+        V*code=nargs?args[0]:NULL;
+        if(nkw==1&&!nargs&&!strcmp(kwn[0]->s,"n"))code=kwv[0];
+        P(nargs+nkw>1||(nkw&&!code),v_err("exit(n=0)"))
+        P(code&&(code->t!=T_INT||code->j<INT_MIN||code->j>INT_MAX),v_err("exit(n=0): n must be an int"))
+        exit(code?(int)code->j:0);}
     if(!strcmp(name,"save_context")){
         P(nargs<1 || args[0]->t != T_STR,v_err("save_context(path)"))
         return env_save(e,args[0]->s)?v_nil():v_err("save failed");}

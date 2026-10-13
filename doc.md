@@ -292,7 +292,13 @@ print(5 add@ [1, 2])          # [6, 7]
 | `input` stream | — | error (not supported) |
 
 Dicts pair by key; keys must match. Tables pair by column; names and row counts
-must match. Empty inputs retain shape and type.
+must match.
+
+An empty input has no item to apply `f` to, so the result can't take its kind
+from `f`'s results, and it doesn't take it from the input either: it is generic.
+Each over an empty list, vector or string is `[]` (`str@ range(0)` is `[]`, as
+`str@ []` is); over an empty matrix it is one `[]` per row; a table with no rows
+keeps its columns, each `[]`; an empty dict gives `{}`.
 
 ### Errors
 

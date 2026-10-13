@@ -39,7 +39,7 @@ static V *each_get_mat(V *m, int64_t r, int64_t c) {
     return v_err("each: bad matrix");
 }
 static V *each_pack_seq(V **items, int64_t n, int prefer_str) {
-    if (n == 0) return prefer_str ? v_str("") : v_list(0);
+    if (n == 0) return v_list(0);
     int all_int = 1, all_u8 = 1, all_num = 1, all_bool = 1, all_char = prefer_str;
     for (int64_t i = 0; i < n; i++) {
         V *x = items[i];
@@ -89,20 +89,16 @@ static V *each_pack_seq(V **items, int64_t n, int prefer_str) {
     for (int64_t i = 0; i < n; i++) r->L[i] = items[i];
     return r;
 }
-static V *each_empty_seq_like(V *v) {
-    if (v->t == T_STR) return v_str("");
-    if (v->t == T_IVEC) return v_ivec(0);
-    if (v->t == T_FVEC) return v_fvec(0);
-    if (v->t == T_BVEC) return v_bvec(0);
-    if (v->t == T_CVEC) return v_cvec(0);
+/* An empty input gives no result to take a kind from, so the result is
+ * generic: [] for a sequence or a table column, and the list-of-rows form
+ * (one [] per row) for a matrix. */
+static V *each_empty_seq(void) {
     return v_list(0);
 }
-static V *each_empty_mat_like(V *v) {
-    int64_t cols = mat_cols(v);
-    if (v->t == T_FMAT) return v_fmat(v->n, cols);
-    if (v->t == T_BMAT) return v_bmat(v->n, cols);
-    if (v->t == T_CMAT) return v_cmat(v->n, cols);
-    return v_imat(v->n, cols);
+static V *each_empty_mat(V *v) {
+    V *rows = v_list(v->n > 0 ? v->n : 0);
+    for (int64_t r = 0; r < rows->n; r++) rows->L[r] = v_list(0);
+    return rows;
 }
 static V *each_pack_mat(V **items, int64_t rows, int64_t cols) {
     if (!items || rows <= 0 || cols <= 0) return v_imat(rows > 0 ? rows : 0, cols > 0 ? cols : 0);
@@ -191,7 +187,7 @@ static V *each_unary(V *fn, V *xs, Env *e) {
         return each_invoke(fn, (V*[]){xs}, 1, e);
     if (each_is_seq(xs->t)) {
         int64_t n = each_seq_len(xs);
-        if (n == 0) return each_empty_seq_like(xs);
+        if (n == 0) return each_empty_seq();
         V **items = calloc((size_t)n, sizeof(V*));
         if (!items) return v_err("out of memory");
         for (int64_t i = 0; i < n; i++) {
@@ -211,7 +207,7 @@ static V *each_unary(V *fn, V *xs, Env *e) {
     }
     if (is_mat_t(xs->t)) {
         int64_t rows = xs->n, cols = mat_cols(xs), n = rows * cols;
-        if (rows <= 0 || cols <= 0 || n <= 0) return each_empty_mat_like(xs);
+        if (rows <= 0 || cols <= 0 || n <= 0) return each_empty_mat(xs);
         V **items = calloc((size_t)n, sizeof(V*));
         if (!items) return v_err("out of memory");
         for (int64_t r = 0; r < rows; r++) for (int64_t c = 0; c < cols; c++) {
@@ -271,7 +267,7 @@ static V *each_unary(V *fn, V *xs, Env *e) {
                 }
                 items[r] = rv;
             }
-            new_data->L[c] = nr == 0 ? each_empty_seq_like(col)
+            new_data->L[c] = nr == 0 ? each_empty_seq()
                                      : each_pack_seq(items, nr, 0);
             free(items);
             if (new_data->L[c]->t == T_ERR) {
@@ -298,7 +294,7 @@ static V *each_dyadic(V *fn, V *xs, V *ys, Env *e) {
         /* Scalar on right: broadcast. Map with a unary wrapper via invoke2. */
         if (each_is_seq(xs->t)) {
             int64_t n = each_seq_len(xs);
-            if (n == 0) return each_empty_seq_like(xs);
+            if (n == 0) return each_empty_seq();
             V **items = calloc((size_t)n, sizeof(V*));
             if (!items) return v_err("out of memory");
             for (int64_t i = 0; i < n; i++) {
@@ -317,7 +313,7 @@ static V *each_dyadic(V *fn, V *xs, V *ys, Env *e) {
         }
         if (is_mat_t(xs->t)) {
             int64_t rows = xs->n, cols = mat_cols(xs), n = rows * cols;
-            if (rows <= 0 || cols <= 0 || n <= 0) return each_empty_mat_like(xs);
+            if (rows <= 0 || cols <= 0 || n <= 0) return each_empty_mat(xs);
             V **items = calloc((size_t)n, sizeof(V*));
             if (!items) return v_err("out of memory");
             for (int64_t r = 0; r < rows; r++) for (int64_t c = 0; c < cols; c++) {
@@ -369,7 +365,7 @@ static V *each_dyadic(V *fn, V *xs, V *ys, Env *e) {
                     }
                     items[r] = rv;
                 }
-                new_data->L[c] = nr == 0 ? each_empty_seq_like(col)
+                new_data->L[c] = nr == 0 ? each_empty_seq()
                                          : each_pack_seq(items, nr, 0);
                 free(items);
             }
@@ -382,7 +378,7 @@ static V *each_dyadic(V *fn, V *xs, V *ys, Env *e) {
         /* Scalar on left. */
         if (each_is_seq(ys->t)) {
             int64_t n = each_seq_len(ys);
-            if (n == 0) return each_empty_seq_like(ys);
+            if (n == 0) return each_empty_seq();
             V **items = calloc((size_t)n, sizeof(V*));
             if (!items) return v_err("out of memory");
             for (int64_t i = 0; i < n; i++) {
@@ -401,7 +397,7 @@ static V *each_dyadic(V *fn, V *xs, V *ys, Env *e) {
         }
         if (is_mat_t(ys->t)) {
             int64_t rows = ys->n, cols = mat_cols(ys), n = rows * cols;
-            if (rows <= 0 || cols <= 0 || n <= 0) return each_empty_mat_like(ys);
+            if (rows <= 0 || cols <= 0 || n <= 0) return each_empty_mat(ys);
             V **items = calloc((size_t)n, sizeof(V*));
             if (!items) return v_err("out of memory");
             for (int64_t r = 0; r < rows; r++) for (int64_t c = 0; c < cols; c++) {
@@ -453,7 +449,7 @@ static V *each_dyadic(V *fn, V *xs, V *ys, Env *e) {
                     }
                     items[r] = rv;
                 }
-                new_data->L[c] = nr == 0 ? each_empty_seq_like(col)
+                new_data->L[c] = nr == 0 ? each_empty_seq()
                                          : each_pack_seq(items, nr, 0);
                 free(items);
             }
@@ -466,7 +462,7 @@ static V *each_dyadic(V *fn, V *xs, V *ys, Env *e) {
     if (each_is_seq(xs->t) && each_is_seq(ys->t)) {
         int64_t nx = each_seq_len(xs), ny = each_seq_len(ys);
         if (nx != ny) return v_err("each: length mismatch");
-        if (nx == 0) return each_empty_seq_like(xs);
+        if (nx == 0) return each_empty_seq();
         V **items = calloc((size_t)nx, sizeof(V*));
         if (!items) return v_err("out of memory");
         for (int64_t i = 0; i < nx; i++) {
@@ -488,7 +484,7 @@ static V *each_dyadic(V *fn, V *xs, V *ys, Env *e) {
         if (xs->n != ys->n || mat_cols(xs) != mat_cols(ys))
             return v_err("each: matrix shape mismatch");
         int64_t rows = xs->n, cols = mat_cols(xs), n = rows * cols;
-        if (rows <= 0 || cols <= 0 || n <= 0) return each_empty_mat_like(xs);
+        if (rows <= 0 || cols <= 0 || n <= 0) return each_empty_mat(xs);
         V **items = calloc((size_t)n, sizeof(V*));
         if (!items) return v_err("out of memory");
         for (int64_t r = 0; r < rows; r++) for (int64_t c = 0; c < cols; c++) {
@@ -556,7 +552,7 @@ static V *each_dyadic(V *fn, V *xs, V *ys, Env *e) {
                 }
                 items[r] = rv;
             }
-            new_data->L[c] = nr == 0 ? each_empty_seq_like(colx)
+            new_data->L[c] = nr == 0 ? each_empty_seq()
                                      : each_pack_seq(items, nr, 0);
             free(items);
         }

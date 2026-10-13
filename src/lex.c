@@ -404,10 +404,6 @@ static Token lex_raw(Lexer *l) {
         else if(!strcmp(t.sval,"insert"))   t.type=T_INSERT_;
         else if(!strcmp(t.sval,"into"))     t.type=T_INTO_;
         else if(!strcmp(t.sval,"values"))   t.type=T_VALUES_;
-        else if(!strcmp(t.sval,"join"))     t.type=T_JOIN_;
-        else if(!strcmp(t.sval,"on"))       t.type=T_ON_;
-        else if(!strcmp(t.sval,"union"))    t.type=T_UNION_;
-        else if(!strcmp(t.sval,"outer"))    t.type=T_OUTER_;
         return t;
     }
     l->pos = p+1;

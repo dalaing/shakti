@@ -126,8 +126,6 @@ static Node *parse_asof_comma(Lexer *l);
 static Node *parse_query(Lexer *l);
 static Node *parse_create_table(Lexer *l);
 static Node *parse_insert(Lexer *l);
-static Node *parse_join(Lexer *l, Node *left);
-static Node *parse_union_outer(Lexer *l, Node *left, int ntype);
 static Node *parse_atom(Lexer *l);
 
 static int is_jux_arg_token(int tt) {
@@ -135,10 +133,23 @@ static int is_jux_arg_token(int tt) {
         || tt == T_CHARZ_ || tt == T_CVECZ_ || tt == T_STR_ || tt == T_LPAREN_ || tt == T_LBRACKET_ || tt == T_MINUS_;
 }
 
+/* `union`, `outer`, `join` and `on` are keywords only in join syntax (`a union b`,
+ * `a join b on k`); elsewhere they are names */
+static int peek_is_word(Lexer *l, const char *w) {
+    Token pk = lex_peek(l);
+    return pk.type == T_NAME_ && !strcmp(pk.sval, w);
+}
+static int peek_is_join_word(Lexer *l) {
+    return peek_is_word(l, "union") || peek_is_word(l, "outer") || peek_is_word(l, "join")
+        || peek_is_word(l, "on");
+}
+
 static int is_jux_arg_start(Lexer *l) {
     Token pk = lex_peek(l);
     if (pk.type == T_MINUS_)
         return lex_peek_is_signed_literal(l);
+    if (peek_is_join_word(l))
+        return 0;
     return is_jux_arg_token(pk.type);
 }
 
@@ -280,11 +291,11 @@ static Node *parse_atom_body(Lexer *l) {
             node_add(params, pn);
             if(lex_peek(l).type == T_COLON_) {
                 lex_next(l);
-                Node *expr = parse_ternary(l);
+                Node *expr = parse_expr(l);
                 if(lex_peek(l).type == T_COLON_) {
                     lex_next(l);
                     node_add(defaults, expr);
-                    node_add(body, parse_ternary(l));
+                    node_add(body, parse_expr(l));
                 } else {
                     node_add(defaults, node_new(N_NONE));
                     node_add(body, expr);
@@ -295,7 +306,7 @@ static Node *parse_atom_body(Lexer *l) {
         }
         if(body->nch == 0) {
             expect(l, T_COLON_);
-            node_add(body, parse_ternary(l));
+            node_add(body, parse_expr(l));
         }
         n = node_new(N_LAMBDA);
         node_add(n, params);
@@ -813,53 +824,42 @@ static Node *parse_insert(Lexer *l) {
     W(lex_peek(l).type == T_NEWLINE_ || lex_peek(l).type == T_SEMI_,lex_next(l))
     return n;
 }
-static Node *parse_join(Lexer *l, Node *left) {
-    lex_next(l);
-    Node *right = parse_expr(l);
-    expect(l, T_ON_);
-    Token key = lex_next(l);
-    Node *n = node_new(N_JOIN);
-    n->sval = strdup(key.sval);
-    node_add(n, left);
-    node_add(n, right);
-    W(lex_peek(l).type == T_NEWLINE_ || lex_peek(l).type == T_SEMI_,lex_next(l))
-    return n;
-}
-static Node *parse_union_outer(Lexer *l, Node *left, int ntype) {
-    lex_next(l);
-    Node *right = parse_ternary(l);
-    Node *n = node_new(ntype);
-    node_add(n, left);
-    node_add(n, right);
-    W(lex_peek(l).type == T_NEWLINE_ || lex_peek(l).type == T_SEMI_,lex_next(l))
-    return n;
-}
+/* Joins are the loosest expressions, left to right: a union b, a outer b, a join b on k. */
 static Node *parse_expr(Lexer *l) {
-    return parse_ternary(l);
+    Node *n = parse_ternary(l);
+    for(;;) {
+        int ntype;
+        if(peek_is_word(l, "union")) ntype = N_UNION_JOIN;
+        else if(peek_is_word(l, "outer")) ntype = N_OUTER_JOIN;
+        else if(peek_is_word(l, "join")) ntype = N_JOIN;
+        else break;
+        lex_next(l);
+        Node *r = node_new(ntype);
+        node_add(r, n);
+        node_add(r, parse_ternary(l));
+        if(ntype == N_JOIN) {
+            Token key = {0};
+            if(!peek_is_word(l, "on")) parse_fail("parse error: expected 'on' after join");
+            else {
+                lex_next(l);
+                key = lex_next(l);
+                if(key.type != T_NAME_) parse_fail("parse error: expected a column name after on");
+            }
+            r->sval = strdup(key.sval);
+        }
+        n = r;
+    }
+    return n;
 }
 static Node *parse_asof_comma(Lexer *l) {
-    Node *n=parse_ternary(l);
-    for(;;){
-        if(lex_peek(l).type==T_COMMA_){
-            lex_next(l);
-            Node *r=node_new(N_BINOP);
-            r->op=OP_ASOF_COMMA;
-            node_add(r,n);
-            node_add(r,parse_ternary(l));
-            n=r;
-        }else if(lex_peek(l).type==T_UNION_){
-            lex_next(l);
-            Node *r=node_new(N_UNION_JOIN);
-            node_add(r,n);
-            node_add(r,parse_ternary(l));
-            n=r;
-        }else if(lex_peek(l).type==T_OUTER_){
-            lex_next(l);
-            Node *r=node_new(N_OUTER_JOIN);
-            node_add(r,n);
-            node_add(r,parse_ternary(l));
-            n=r;
-        }else break;
+    Node *n=parse_expr(l);
+    while(lex_peek(l).type==T_COMMA_){
+        lex_next(l);
+        Node *r=node_new(N_BINOP);
+        r->op=OP_ASOF_COMMA;
+        node_add(r,n);
+        node_add(r,parse_expr(l));
+        n=r;
     }
     return n;
 }
@@ -1190,15 +1190,6 @@ static Node *parse_stmt(Lexer *l) {
         return n;
     }
     Node *expr = parse_expr(l);
-    if(lex_peek(l).type == T_JOIN_) {
-        return parse_join(l, expr);
-    }
-    if(lex_peek(l).type == T_UNION_) {
-        return parse_union_outer(l, expr, N_UNION_JOIN);
-    }
-    if(lex_peek(l).type == T_OUTER_) {
-        return parse_union_outer(l, expr, N_OUTER_JOIN);
-    }
     pk = lex_peek(l);
     if(pk.type == T_COMMA_ && expr->type == N_NAME) {
         Node *targets = node_new(N_LIST);
@@ -1231,7 +1222,7 @@ static Node *parse_stmt(Lexer *l) {
         while(lex_peek(l).type==T_COMMA_){
             lex_next(l);
             Node *r=node_new(N_BINOP);r->op=OP_ASOF_COMMA;
-            node_add(r,joined);node_add(r,parse_ternary(l));joined=r;
+            node_add(r,joined);node_add(r,parse_expr(l));joined=r;
         }
         W(lex_peek(l).type == T_NEWLINE_,lex_next(l))
         return joined;

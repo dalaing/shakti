@@ -575,7 +575,12 @@ Explicit forms (same first-column key; no `on` clause):
 | `a outer b` | Full outer equi-join (tables only) |
 | `a union b` | Keyed union-join on tables; order-preserving unique concat on lists/`ivec`/`fvec` |
 
-SQL `t1 join t2 on col` remains unimplemented.
+Joins are expressions, looser than any operator but the `,` join, read left to right:
+`print(a outer b)`, `len(a union b union c)`, `f: lambda t: t union u`. `union`, `outer`,
+`join` and `on` are keywords only between operands; elsewhere they are names (`on: 1`,
+`ipc.join(...)`), though not as a juxtaposed argument (write `f(on)`, not `f on`).
+
+SQL `t1 join t2 on col` parses but remains unimplemented.
 
 ## Asof join helpers
 

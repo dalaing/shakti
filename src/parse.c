@@ -800,7 +800,10 @@ static Node *parse_insert(Lexer *l) {
         }
         expect(l, T_RPAREN_);
     }
-    expect(l, T_VALUES_);
+    /* `values` is a keyword only here; elsewhere it names the builtin */
+    Token kw = lex_next(l);
+    if (!l->failed && (kw.type != T_NAME_ || strcmp(kw.sval, "values")))
+        parse_fail("parse error: expected 'values'");
     Node *vals = node_new(N_LIST);
     expect(l, T_LPAREN_);
     while(lex_peek(l).type != T_RPAREN_ && lex_peek(l).type != T_EOF_) {

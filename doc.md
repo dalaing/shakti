@@ -367,6 +367,9 @@ arm64 (clang does not yet expose `-mcpu=apple-m5` on current Xcode).
 ## Matrices
 
 Rectangular nested literals promote to native matrix types. Ragged nested lists stay as `list`.
+Every row must be a vector (`list[int]`, `list[float]`, `list[char]`, `list[bool]`); a generic
+`list` row keeps the whole value a `list`, so `[[]]` and `[[], range(0)]` are lists, while
+`[range(0), range(0)]` is a 2 by 0 `matrix[int]`.
 
 | Type | Literal | `type()` name |
 |------|---------|---------------|

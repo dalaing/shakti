@@ -249,16 +249,7 @@ V *try_promote_matrix(V **elems, int nch) {
             row_len = row->n; all_int = 0; all_u8 = 0; all_bool = 0;
         } else if (row->t == T_BVEC) {
             row_len = row->n; all_int = 0; all_u8 = 0; all_num = 0;
-        } else if (row->t == T_LIST) {
-            row_len = row->n;
-            for (int64_t j = 0; j < row->n; j++) {
-                if (!elems[i]->L[j]) return NULL;
-                if (elems[i]->L[j]->t != T_CHAR) all_u8 = 0;
-                if (elems[i]->L[j]->t != T_INT && elems[i]->L[j]->t != T_CHAR) all_int = 0;
-                if (elems[i]->L[j]->t != T_CHAR && elems[i]->L[j]->t != T_INT && elems[i]->L[j]->t != T_FLOAT) all_num = 0;
-                if (elems[i]->L[j]->t != T_BOOL) all_bool = 0;
-            }
-        } else return NULL;
+        } else return NULL;  /* rows are vectors: a generic list (even []) is not one */
         if (cols < 0) cols = row_len;
         else if (cols != row_len) return NULL;
     }
@@ -266,8 +257,7 @@ V *try_promote_matrix(V **elems, int nch) {
         V *r = v_cmat(nch, cols);
         for (int i = 0; i < nch; i++) {
             V *row = elems[i];
-            if (row->t == T_CVEC) memcpy(r->B + mat_idx(r, i, 0), row->B, (size_t)cols);
-            else for (int64_t j = 0; j < cols; j++) r->B[mat_idx(r, i, j)] = (unsigned char)row->L[j]->j;
+            memcpy(r->B + mat_idx(r, i, 0), row->B, (size_t)cols);
         }
         return r;
     }
@@ -276,8 +266,7 @@ V *try_promote_matrix(V **elems, int nch) {
         for (int i = 0; i < nch; i++) {
             V *row = elems[i];
             if (row->t == T_IVEC) memcpy(r->J + mat_idx(r, i, 0), row->J, (size_t)cols * 8);
-            else if (row->t == T_CVEC) for (int64_t j = 0; j < cols; j++) r->J[mat_idx(r, i, j)] = row->B[j];
-            else for (int64_t j = 0; j < cols; j++) r->J[mat_idx(r, i, j)] = row->L[j]->j;
+            else for (int64_t j = 0; j < cols; j++) r->J[mat_idx(r, i, j)] = row->B[j];
         }
         return r;
     }
@@ -287,11 +276,7 @@ V *try_promote_matrix(V **elems, int nch) {
             V *row = elems[i];
             if (row->t == T_IVEC) for (int64_t j = 0; j < cols; j++) r->F[mat_idx(r, i, j)] = (double)row->J[j];
             else if (row->t == T_CVEC) for (int64_t j = 0; j < cols; j++) r->F[mat_idx(r, i, j)] = (double)row->B[j];
-            else if (row->t == T_FVEC) memcpy(r->F + mat_idx(r, i, 0), row->F, (size_t)cols * 8);
-            else for (int64_t j = 0; j < cols; j++) {
-                V *e = row->L[j];
-                r->F[mat_idx(r, i, j)] = e->t == T_INT || e->t == T_CHAR ? (double)e->j : e->f;
-            }
+            else memcpy(r->F + mat_idx(r, i, 0), row->F, (size_t)cols * 8);
         }
         return r;
     }
@@ -299,8 +284,7 @@ V *try_promote_matrix(V **elems, int nch) {
         V *r = v_bmat(nch, cols);
         for (int i = 0; i < nch; i++) {
             V *row = elems[i];
-            if (row->t == T_BVEC) memcpy(r->B + mat_idx(r, i, 0), row->B, (size_t)cols);
-            else for (int64_t j = 0; j < cols; j++) r->B[mat_idx(r, i, j)] = row->L[j]->j ? 1 : 0;
+            memcpy(r->B + mat_idx(r, i, 0), row->B, (size_t)cols);
         }
         return r;
     }

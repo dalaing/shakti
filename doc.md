@@ -370,12 +370,17 @@ on a list, vector or matrix, and is an error value where `x[i]: v` or the op wou
 that fails stores nothing. `x`, the indices and `v` are worked out in that order, before the
 item is read, and an error in one is given back with nothing after it worked out:
 `x[1/0] += f()` doesn't call `f`, and `x[0] += 1/0` (or `d["a"] += 1/0` on a dict) is
-`division by zero`, with nothing changed. On a table's column (`t["a"] += 1`) it is the error
-value `bad augmented assignment target`, as `t.a += 1` is.
+`division by zero`, with nothing changed.
 
 In a dict, `d["k"]: v` sets key `k`, an int `d[i]: v` sets the value at position `i` if there is
 one, and any other key does nothing, with no error; `d["k"] op= v` updates key `k` if it is
 there and does nothing otherwise. Two indices (`d["a", 1]: 2`) are an error value, as above.
+
+`d.k op= v` and `d["k"] op= v` set an entry of a dict to `d.k op v`, and `t.a op= v` and
+`t["a"] op= v` a column of a table to `t.a op v`, as `t.a: col` sets it. An `op` that fails is
+an error value and stores nothing. A missing entry is the read's error for `d.k`
+(`attribute 'k' not found`) and for a table's column (`table has no column 'k'`); `d["k"] op= v`
+with no key `k` does nothing, as above, since `d["k"]` reads `None` there.
 
 A list can hold itself, and lists can hold each other: `x[0]: x` and `x.append([x])` make `x`
 hold itself, and `a.append(b)` then `b.append(a)` make `a` and `b` hold each other.

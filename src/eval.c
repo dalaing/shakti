@@ -77,8 +77,6 @@ static V *aug_assign_item(V *obj, V *idx, V *cell, V *delta, int op) {
     if (cell && !is_mat_t(obj->t))
         return v_errf("cannot assign to %s with 2 indices", type_name(obj->t));
     if (!list && obj->t != T_TABLE) return v_errf("cannot assign to an item of %s", type_name(obj->t));
-    /* t["a"] reads a column, but op= on it is refused, as through a dot (t.a += 1) */
-    if (obj->t == T_TABLE && idx->t == T_STR) return v_err("bad augmented assignment target");
     if (!list || (idx->t != T_INT && idx->t != T_CHAR))
         return v_errf("cannot index type %s with type %s", type_name(obj->t), type_name(idx->t));
     if (cell && cell->t != T_INT && cell->t != T_CHAR)
@@ -102,6 +100,33 @@ static V *aug_assign_item(V *obj, V *idx, V *cell, V *delta, int op) {
     v_free(nv);
     if (row) v_free(row);
     return rc == -2 ? NULL : v_nil();
+}
+/* x.k op= d, and x["k"] op= d on a dict or a table (dot: the x.k form): the entry or
+ * column becomes `x.k op d`. A missing entry is the read's error, but for x["k"] on a
+ * dict, which reads None there: that does nothing, as it always has. The caller has worked
+ * out x and d, neither of them an error. */
+static V *aug_assign_key(V *obj, const char *key, int dot, V *delta, int op) {
+    V *cur = NULL;
+    if (obj->t == T_DICT) {
+        cur = v_dict_get(obj, key);
+        if (!cur) return dot ? v_errf("attribute '%s' not found", key) : v_nil();
+    } else if (obj->t == T_TABLE) {
+        for (int64_t i = 0; i < obj->keys->n; i++)
+            if (obj->keys->L[i] && obj->keys->L[i]->t == T_STR && !strcmp(obj->keys->L[i]->s, key)) {
+                cur = obj->vals->L[i];
+                break;
+            }
+        if (!cur) return v_errf("table has no column '%s'", key);
+    } else return v_errf("cannot set attribute '%s' of %s", key, type_name(obj->t));
+    V *nv = vec_binop(cur, delta, op);
+    if (nv->t == T_ERR) return nv;
+    V *res;
+    if (obj->t == T_DICT) {
+        v_dict_set(obj, key, nv);
+        res = v_nil();
+    } else res = table_set_col(obj, key, &nv);
+    v_free(nv);
+    return res;
 }
 #define FSTR_FMT_MAX_FIELD 100
 static int fstr_fmt_field(const char **pp) {
@@ -1431,23 +1456,26 @@ V *eval(Node *n, Env *e) {
             }
             V *delta = eval(n->ch[1], e);
             if (delta->t == T_ERR) { v_free(obj); v_free(idx); if (cell) v_free(cell); return delta; }
-            V *res = NULL;
-            if(obj->t==T_DICT) {
-                if(idx->t==T_STR) {
-                    V *cur = v_dict_get(obj, idx->s);
-                    if(cur) {
-                        V *newval = vec_binop(cur, delta, n->op);
-                        v_dict_set(obj, idx->s, newval);
-                        v_free(newval);
-                    }
-                }
-                res = v_nil();
+            V *res;
+            if ((obj->t == T_DICT || obj->t == T_TABLE) && idx->t == T_STR) {
+                res = aug_assign_key(obj, idx->s, 0, delta, n->op);
+            } else if (obj->t == T_DICT) {
+                res = v_nil();  /* a key that isn't a string: left as it was (doc.md) */
             } else {
                 res = aug_assign_item(obj, idx, cell, delta, n->op);
                 if (!res) return assign_map_oom(obj, idx, cell, delta);
             }
             v_free(obj); v_free(idx); v_free(delta);
             if (cell) v_free(cell);
+            return res;
+        }
+        if(target->type == N_DOT) {
+            V *obj = eval(target->ch[0], e);
+            if (obj->t == T_ERR) return obj;
+            V *delta = eval(n->ch[1], e);
+            if (delta->t == T_ERR) { v_free(obj); return delta; }
+            V *res = aug_assign_key(obj, target->sval, 1, delta, n->op);
+            v_free(obj); v_free(delta);
             return res;
         }
         return v_err("bad augmented assignment target");

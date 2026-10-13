@@ -540,6 +540,8 @@ delete from u where id = 2
 
 ## Modules
 
+`import m` runs `m.ie` in its own scope and binds `m` to a dict of its top-level names. That dict is the module's namespace, as in Python: `m.x` is the module's current `x`, not a copy taken at import, and `m.x: v` rebinds the `x` the module's functions see.
+
 | Module | Doc | Example |
 |--------|-----|---------|
 | `sql` | [sql module](#sql-module) | `sql_demo.ie` |

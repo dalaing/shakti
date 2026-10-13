@@ -83,6 +83,7 @@ struct Env {
     V **vals;
     uint32_t *hashes;
     uint8_t *kinds;
+    V *dict;      /* a module's namespace dict: its bindings live there, not in the slots */
     Env *parent;
 };
 

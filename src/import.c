@@ -97,8 +97,12 @@ V *do_import(const char *name, Env *e) {
     size_t got = fread(buf, 1, (size_t)sz, f);
     buf[got]='\n'; buf[got+1]=0;
     fclose(f);
+    /* The module's bindings live in the dict the importer sees, so `m.x` reads
+     * and `m.x: v` rebinds the module's current x, as its functions do. */
+    V *mod_dict = v_dict_empty();
     Env *mod_env = env_new(e);
     Node *prog = parse(buf);
+    mod_env->dict = v_ref(mod_dict);
     V *r = eval(prog, mod_env);
     {
         int stray = g_breaking || g_continuing || g_returning;
@@ -107,19 +111,13 @@ V *do_import(const char *name, Env *e) {
         if (stray) {
             node_free(prog);
             free(buf);
+            v_free(mod_dict);
             env_free(mod_env);
             return v_err("import: break or return at module top level");
         }
     }
     node_free(prog);
     free(buf);
-    V *mk = v_list(mod_env->len), *mv = v_list(mod_env->len);
-    i(mod_env->len,{
-        mk->L[i] = v_str(mod_env->names[i]);
-        mv->L[i] = v_ref(mod_env->vals[i]);
-    })
-    V *mod_dict = v_dict(mk, mv);
-    v_free(mk); v_free(mv);
     char *dot = strchr(name, '.');
     if(dot) {
         char parent[256];

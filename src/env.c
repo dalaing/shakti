@@ -101,6 +101,7 @@ void env_release(Env *e) {
 }
 void env_set_kind(Env *e, const char *name, V *val, unsigned kind) {
     uint32_t h = fnv1a(name);
+    if(e->dict) { v_dict_set(e->dict, name, val); return; }
     for(int i=0; i<e->len; i++) {
         if(e->hashes[i] == h && strcmp(e->names[i], name)==0) {
             v_free(e->vals[i]);
@@ -137,7 +138,13 @@ int env_slot_listed(const Env *e, int i) {
 int env_set_int_inplace(Env *e, const char *name, int64_t j) {
     uint32_t h = fnv1a(name);
     for(; e; e=e->parent)
-        for(int i=0; i<e->len; i++)
+        if(e->dict) {
+            V *cur = v_dict_get(e->dict, name);
+            if(!cur) continue;
+            if(cur->t == T_INT && cur->rc == 1 && e->dict->vals->rc == 1) cur->j = j;
+            else { V *nv = v_int(j); v_dict_set(e->dict, name, nv); v_free(nv); }
+            return 1;
+        } else for(int i=0; i<e->len; i++)
             if(e->hashes[i] == h && strcmp(e->names[i], name)==0) {
                 V *cur = e->vals[i];
                 if(cur && cur->t == T_INT && cur->rc == 1) {
@@ -163,7 +170,12 @@ void env_set_local(Env *e, const char *name, V *val) {
 int env_update(Env *e, const char *name, V *val) {
     uint32_t h = fnv1a(name);
     for(; e; e=e->parent)
-        for(int i=0; i<e->len; i++)
+        if(e->dict) {
+            V *cur = v_dict_get(e->dict, name);
+            if(!cur) continue;
+            if(cur != val) v_dict_set(e->dict, name, val);
+            return 1;
+        } else for(int i=0; i<e->len; i++)
             if(e->hashes[i] == h && strcmp(e->names[i], name)==0) {
                 if (e->vals[i] != val) {
                     v_free(e->vals[i]);
@@ -177,6 +189,7 @@ V *env_get_here(Env *e, const char *name) {
     uint32_t h;
     int i;
     if (!e || !name) return NULL;
+    if (e->dict) return v_dict_get(e->dict, name);
     h = fnv1a(name);
     for (i = 0; i < e->len; i++)
         if (e->hashes[i] == h && strcmp(e->names[i], name) == 0)
@@ -186,7 +199,10 @@ V *env_get_here(Env *e, const char *name) {
 V *env_get(Env *e, const char *name) {
     uint32_t h = fnv1a(name);
     for(; e; e=e->parent)
-        for(int i=0; i<e->len; i++)
+        if(e->dict) {
+            V *v = v_dict_get(e->dict, name);
+            if(v) return v;
+        } else for(int i=0; i<e->len; i++)
             if(e->hashes[i] == h && strcmp(e->names[i], name)==0)
                 return e->vals[i];
     return NULL;
@@ -197,6 +213,7 @@ void env_free(Env *e) {
     Pv(--e->rc > 0)
     i(e->len,{free(e->names[i]); v_free(e->vals[i]);})
     free(e->names); free(e->vals); free(e->hashes); free(e->kinds);
+    v_free(e->dict);
     if(e->parent) env_free(e->parent);
     free(e);
 }

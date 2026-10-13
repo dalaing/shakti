@@ -550,7 +550,7 @@ V *vec_cmp(V *a, V *b, int op) {
         int both_nil = (a->t==T_NIL && b->t==T_NIL);
         P(op==OP_EQ,v_bool(both_nil))
         P(op==OP_NE,v_bool(!both_nil))
-        return v_bool(0);
+        return v_bool(both_nil && (op==OP_LE || op==OP_GE));   /* never less or greater; equal to itself */
     }
     if (a->t == T_IVEC && b->t == T_INT) {
         int64_t n = a->n, y = b->j;

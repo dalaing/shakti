@@ -178,6 +178,9 @@ inlining is recovered with LTO on the default link (see [README build](README.md
 
 - **Bind** with `:` — `x: 1`, `a, b: (1, 2)`, `def f(n:2):`, `table(a:[1])`
 - **Compare** with `=` — `if x = 1:`, `while i < len(s):`
+- `None` is never less or greater than anything: `None < 1`, `1 > None` are
+  `False` (so `where x > 3` skips missing values), while `None <= None` and
+  `None >= None` are `True`, as `None = None` is
 - Dict literals and slices keep `:` — `{k: v}`, `a[1:3]`
 - `==` is not supported
 - Integer bitwise helpers: `band(a,b)`, `bor(a,b)`, `bxor(a,b)`, `bnot(a)`,

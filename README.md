@@ -77,7 +77,7 @@ shakti
 | `-b` | `--banner` | Force banner |
 | `-c <code>` | `--command <code>` | Eval string |
 | `-i` | `--interactive` | REPL after command |
-| | `--parse-dump` | AST dump |
+| | `--parse-dump` | AST dump (last statement); a parse error exits 1 |
 | | `--parse-profile` | Parse microbench |
 | | `--parse-profile-iters <n>` | Iterations |
 | | `--` | End options |

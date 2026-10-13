@@ -3,10 +3,8 @@
 #include <stdarg.h>
 
 static int  g_parse_error_count = 0;
-static int  g_parse_quiet = 0;
 static int  g_parse_q_call_hint = 0;
-static char g_parse_err_msg[256] = "";
-static char g_parse_err_first[256] = "";
+static char g_parse_err_msg[256] = "";   /* the first error: the one reported */
 
 static int src_has_semi_in_parens(const char *s) {
     int d = 0;
@@ -49,15 +47,14 @@ static int src_has_table_lbrack(const char *s) {
 }
 
 int shakti_parse_errors(void) { return g_parse_error_count; }
+/* Record a parse error. Nothing is printed here: parse() turns the first error into the error
+ * value its caller reports (once), and the errors that follow from it are not reported. */
 void parse_fail(const char *fmt, ...) {
     va_list ap;
-    g_parse_error_count++;
+    if (g_parse_error_count++ > 0) return;
     va_start(ap, fmt);
     vsnprintf(g_parse_err_msg, sizeof g_parse_err_msg, fmt, ap);
     va_end(ap);
-    if (g_parse_error_count == 1)
-        snprintf(g_parse_err_first, sizeof g_parse_err_first, "%s", g_parse_err_msg);
-    if (!g_parse_quiet && !g_parse_q_call_hint) fprintf(stderr, "%s\n", g_parse_err_msg);
 }
 
 static Node *parse_power(Lexer *l);
@@ -1263,10 +1260,10 @@ Node *parse(const char *src) {
     lex_init(&l, src);
     g_parse_error_count = 0;
     g_parse_err_msg[0] = 0;
-    g_parse_err_first[0] = 0;
     g_parse_q_call_hint = src_has_semi_in_parens(src) || src_has_table_lbrack(src);
     Node *prog = node_new(N_BLOCK);
-    W(lex_peek(&l).type != T_EOF_ && !l.failed,{
+    /* stop at the first error: what follows it would only cascade */
+    W(lex_peek(&l).type != T_EOF_ && !l.failed && !g_parse_error_count,{
         Token pk = lex_peek(&l);
         if(pk.type == T_INDENT_ || pk.type == T_DEDENT_ || pk.type == T_NEWLINE_) {
             lex_next(&l);
@@ -1278,7 +1275,7 @@ Node *parse(const char *src) {
     if (g_parse_error_count > 0 && g_parse_q_call_hint) {
         /* Keep unexpected-character (and similar) as the reported error.
          * Prefer table() kwargs hint when table([…] is present. */
-        if (!strstr(g_parse_err_first, "unexpected character")) {
+        if (!strstr(g_parse_err_msg, "unexpected character")) {
             if (src_has_table_lbrack(src))
                 snprintf(g_parse_err_msg, sizeof g_parse_err_msg,
                          "parse error: table() takes name:col kwargs, not []. Try: table(a:1 2, b:3 4)");
@@ -1289,7 +1286,6 @@ Node *parse(const char *src) {
                 snprintf(g_parse_err_msg, sizeof g_parse_err_msg,
                          "parse error: ';' inside (...) is not valid. Use commas between arguments");
         }
-        if (!g_parse_quiet) fprintf(stderr, "%s\n", g_parse_err_msg);
     }
     if(l.failed && !g_error) {
         g_error = 1;
@@ -1305,11 +1301,7 @@ Node *parse(const char *src) {
 int shakti_parse_check(const char *src, char *err, size_t errcap) {
     Node *prog;
     if (err && errcap) err[0] = 0;
-    g_parse_error_count = 0;
-    g_parse_err_msg[0] = 0;
-    g_parse_quiet = 1;
     prog = parse(src ? src : "");
-    g_parse_quiet = 0;
     int nerr = g_parse_error_count;
     if (g_error) {
         if (!nerr) nerr = 1;

@@ -83,7 +83,7 @@ int shakti_boot(void) {
     g_prog = parse(src);
     free(src);
     if (shakti_parse_errors() > 0) {
-        fprintf(stderr, "shakti: parse errors in main.ie\n");
+        fprintf(stderr, "shakti: main.ie: %s\n", g_error_val ? g_error_val->s : "parse error");
         return -1;
     }
     {
@@ -237,10 +237,11 @@ char *shakti_eval(const char *src) {
     if (cmd) return cmd;
     prog = parse(src);
     if (shakti_parse_errors() > 0) {
+        char *msg = strdup(g_error_val ? g_error_val->s : "parse error");
         node_free(prog);
         g_error = 0;
         if (g_error_val) { v_free(g_error_val); g_error_val = NULL; }
-        return strdup("parse error");
+        return msg;
     }
     if (!prog) return strdup("");
     result = eval(prog, g_env);

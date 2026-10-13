@@ -223,15 +223,21 @@ int shakti_lang_main(int argc, char **argv) {
             return 1;
         }
         Node *prog = parse(src);
-        if (prog && prog->nch > 0)
-            node_sprint(prog->ch[prog->nch - 1], stdout);
-        else
-            node_sprint(prog, stdout);
-        putchar('\n');
+        int failed = g_error;
+        if (failed) {
+            if (g_error_val) { fprintf(stderr, "Error: %s\n", g_error_val->s); v_free(g_error_val); g_error_val = NULL; }
+            g_error = 0;
+        } else {
+            if (prog && prog->nch > 0)
+                node_sprint(prog->ch[prog->nch - 1], stdout);
+            else
+                node_sprint(prog, stdout);
+            putchar('\n');
+        }
         node_free(prog);
         free(file_buf);
         env_free(global);
-        return 0;
+        return failed ? 1 : 0;
     }
 
     if(cmd) {

@@ -137,7 +137,7 @@ shakti
 | `-b` | `--banner` | Force banner |
 | `-c <code>` | `--command <code>` | Eval string |
 | `-i` | `--interactive` | REPL after command |
-| | `--parse-dump` | AST dump |
+| | `--parse-dump` | AST dump (last statement); a parse error exits 1 |
 | | `--parse-profile` | Parse microbench |
 | | `--parse-profile-iters <n>` | Iterations |
 | | `--` | End options |
@@ -191,6 +191,9 @@ inlining is recovered with LTO on the default link (see [README build](README.md
 String and formatted-string token text is limited to 8191 bytes, and source
 indentation is limited to 255 nested levels. Inputs beyond either limit fail
 with a lexer error instead of being truncated.
+
+A parse error is reported once, on stderr, as the first error in the source
+(`Error: parse: parse error: …`); parsing stops there.
 
 ```ie
 def index_of(s, ch):
@@ -449,8 +452,8 @@ k : ktable(a:1, b:2)
 - `json_loads(s)`, `json_dumps(x)` — JSON subset (no comments or trailing commas)
 - `re_match`, `re_findall`, `re_sub`, `re_split` — POSIX regex on Unix/macOS
 - `argv` — script path plus remaining CLI args (set when running a script file)
-- `parse_check(src)` — syntax-only check; returns `dict(ok, error)`
-- `eval(src)` — parse and evaluate a Shakti source string in the **root** environment (returns the value, or an error value). Bindings persist across calls, including when `eval` is invoked from nested functions.
+- `parse_check(src)` — syntax-only check; returns `dict(ok, error)`, `error` being the first parse error
+- `eval(src)` — parse and evaluate a Shakti source string in the **root** environment (returns the value, or an error value; source that doesn't parse gives its first parse error, printing nothing). Bindings persist across calls, including when `eval` is invoked from nested functions.
 - `sh(cmd)` — run `cmd` via `/bin/sh -c` (POSIX). Returns the wait status
   integer (`0` = success; any non-zero value means failure). This is the
   `waitpid` status, not a bash 0–255 exit code — test with

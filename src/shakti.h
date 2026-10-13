@@ -211,6 +211,9 @@ enum {
     T_OUTER_ = 80,
     T_CHARZ_ = 81,
     T_CVECZ_ = 82,  /* 0x / 0c even hex → list[char] blob */
+    T_DSLASHEQ_ = 83,
+    T_PERCENTEQ_ = 84,
+    T_DSTAREQ_ = 85,
 };
 
 enum {

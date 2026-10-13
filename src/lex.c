@@ -415,14 +415,20 @@ static Token lex_raw(Lexer *l) {
     case '+': if(p+1<l->len && s[p+1]=='=') { l->pos=p+2; return make_tok(T_PLUSEQ_); } return make_tok(T_PLUS_);
     case '-': if(p+1<l->len && s[p+1]=='=') { l->pos=p+2; return make_tok(T_MINUSEQ_); } return make_tok(T_MINUS_);
     case '*':
-        if(p+1<l->len && s[p+1]=='*') { l->pos=p+2; return make_tok(T_DSTAR_); }
+        if(p+1<l->len && s[p+1]=='*') {
+            if(p+2<l->len && s[p+2]=='=') { l->pos=p+3; return make_tok(T_DSTAREQ_); }
+            l->pos=p+2; return make_tok(T_DSTAR_);
+        }
         if(p+1<l->len && s[p+1]=='=') { l->pos=p+2; return make_tok(T_STAREQ_); }
         return make_tok(T_STAR_);
     case '/':
-        if(p+1<l->len && s[p+1]=='/') { l->pos=p+2; return make_tok(T_DSLASH_); }
+        if(p+1<l->len && s[p+1]=='/') {
+            if(p+2<l->len && s[p+2]=='=') { l->pos=p+3; return make_tok(T_DSLASHEQ_); }
+            l->pos=p+2; return make_tok(T_DSLASH_);
+        }
         if(p+1<l->len && s[p+1]=='=') { l->pos=p+2; return make_tok(T_SLASHEQ_); }
         return make_tok(T_SLASH_);
-    case '%': return make_tok(T_PERCENT_);
+    case '%': if(p+1<l->len && s[p+1]=='=') { l->pos=p+2; return make_tok(T_PERCENTEQ_); } return make_tok(T_PERCENT_);
     case '=': return make_tok(T_EQ_);
     case '!': if(p+1<l->len && s[p+1]=='=') { l->pos=p+2; return make_tok(T_NE_); } break;
     case '<': if(p+1<l->len && s[p+1]=='=') { l->pos=p+2; return make_tok(T_LE_); } return make_tok(T_LT_);

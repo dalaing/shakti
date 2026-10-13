@@ -1245,9 +1245,11 @@ static Node *parse_stmt(Lexer *l) {
         W(lex_peek(l).type == T_NEWLINE_,lex_next(l))
         return n;
     }
-    if(pk.type == T_PLUSEQ_ || pk.type == T_MINUSEQ_ || pk.type == T_STAREQ_ || pk.type == T_SLASHEQ_) {
+    if(pk.type == T_PLUSEQ_ || pk.type == T_MINUSEQ_ || pk.type == T_STAREQ_ || pk.type == T_SLASHEQ_ ||
+       pk.type == T_DSLASHEQ_ || pk.type == T_PERCENTEQ_ || pk.type == T_DSTAREQ_) {
         Token op = lex_next(l);
-        int o = op.type==T_PLUSEQ_?OP_ADD : op.type==T_MINUSEQ_?OP_SUB : op.type==T_STAREQ_?OP_MUL : OP_DIV;
+        int o = op.type==T_PLUSEQ_?OP_ADD : op.type==T_MINUSEQ_?OP_SUB : op.type==T_STAREQ_?OP_MUL :
+                op.type==T_SLASHEQ_?OP_DIV : op.type==T_DSLASHEQ_?OP_FLOORDIV : op.type==T_PERCENTEQ_?OP_MOD : OP_POW;
         Node *val = parse_expr(l);
         Node *n = node_new(N_AUGASSIGN); n->op = o;
         node_add(n, expr);

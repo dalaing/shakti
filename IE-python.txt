@@ -22,6 +22,9 @@ diff
 - call    n(-1) after name         n(-1) or n=-1
           n - 1 subtracts
 - hex     0xFF is char (two hex)   0xFF is int
+- str     bytes (UTF-8 as stored)  code points
+          len("héllo") is 6        len("héllo") is 5
+          s[i] s[a:b] find: byte   by code point
 - bitwise band bor bxor bnot       & | ^ ~
 - type    list[int](10) ctor       list[int] type hint
 

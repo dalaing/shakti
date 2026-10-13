@@ -315,7 +315,9 @@ Leading `@` decorates. `mmul(a, b)` multiplies matrices.
 
 ## Lists
 
-`len(x)` counts items in a list, vector, or string, and rows in a matrix.
+`len(x)` counts items in a list or vector, bytes in a string, and rows in a matrix. A `str` is
+bytes, not code points: `len`, indexing, slicing and `find` count bytes, so `len("héllo")` is 6
+and `"héllo"[1]` is the first byte of `é`.
 
 | Call | Meaning |
 |------|---------|

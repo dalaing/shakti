@@ -12,4 +12,9 @@ V*method_call(V*o,const g0*m,V**a,in,Env*e){
   const g0*p=strstr(o->s,a[0]->s);
   return p?v_int((int64_t)(p-o->s)):v_int(-1);
  }
+ P(!strcmp(m,"get")&&o->t==T_DICT&&n<1,v_err("dict.get(key[, default])"))
+ if(!strcmp(m,"get")&&o->t==T_DICT){
+  V*f=v_dict_find(o,a[0]);
+  return f?v_ref(f):n>1?v_ref(a[1]):v_nil();
+ }
  return v_errf("method '%s' for type %s",m,type_name(o->t));}

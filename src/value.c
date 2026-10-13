@@ -727,6 +727,12 @@ V *v_dict_get(V *d, const char *key) {
             return d->vals->L[i];
     return NULL;
 }
+V *v_dict_missing(V *k) {
+    char *ks = v_repr(k);
+    V *r = v_errf("dict has no key %s", ks ? ks : "?");
+    free(ks);
+    return r;
+}
 void v_serialize(V *v, FILE *fp) {
     if(!v) { fputc(T_NIL, fp); return; }
     fputc(v->t, fp);

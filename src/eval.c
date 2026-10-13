@@ -1308,6 +1308,10 @@ V *eval(Node *n, Env *e) {
                     V *newval = vec_binop(cur, delta, n->op);
                     v_dict_set(obj, idx->s, newval);
                     v_free(newval);
+                } else {
+                    V *err = v_dict_missing(idx);
+                    v_free(obj); v_free(idx); v_free(delta);
+                    return err;
                 }
             }
             v_free(obj); v_free(idx); v_free(delta);
@@ -1355,17 +1359,8 @@ V *eval(Node *n, Env *e) {
                     else next = v_ref(obj->L[j]);
                 } else next = v_err("index out of range");
             } else if(obj->t==T_DICT) {
-                if(idx->t==T_STR) {
-                    V *found = v_dict_get(obj, idx->s);
-                    next = found ? v_ref(found) : v_nil();
-                } else {
-                    next = v_nil();
-                    for(int64_t j=0;j<obj->n;j++) {
-                        V *c = vec_cmp(idx, obj->keys->L[j], OP_EQ);
-                        if(c->t==T_BOOL && c->j) { v_free(next); next = v_ref(obj->vals->L[j]); v_free(c); break; }
-                        v_free(c);
-                    }
-                }
+                V *found = v_dict_find(obj, idx);
+                next = found ? v_ref(found) : v_dict_missing(idx);
             } else if(obj->t==T_STR && (idx->t==T_INT||idx->t==T_CHAR)) {
                 int64_t j = idx->j;
                 int64_t slen = strlen(obj->s);

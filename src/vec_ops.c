@@ -784,6 +784,23 @@ V *vec_cmp(V *a, V *b, int op) {
     }
     return v_errf("cannot compare types %s and %s", type_name(a->t), type_name(b->t));
 }
+/* Dict keys other than strings match by `=`, so these live with vec_cmp (value.c builds without it). */
+/* Index of a non-string key in d, matched by `=` as d[k] matches it, or -1. */
+static int64_t dict_key_index(V *d, V *k) {
+    for (int64_t i = 0; i < d->n; i++) {
+        V *c = vec_cmp(k, d->keys->L[i], OP_EQ);
+        int eq = c->t == T_BOOL && c->j;
+        v_free(c);
+        if (eq) return i;
+    }
+    return -1;
+}
+V *v_dict_find(V *d, V *k) {
+    P(d->t != T_DICT,NULL)
+    if (k->t == T_STR) return v_dict_get(d, k->s);
+    int64_t i = dict_key_index(d, k);
+    return i < 0 ? NULL : d->vals->L[i];
+}
 V *table_filter(V *tbl, V *mask) {
     P(tbl->t != T_TABLE || mask->t != T_BVEC,v_err("bad filter"))
     int64_t nr = tbl->n, count=0;

@@ -310,6 +310,7 @@ Leading `@` decorates. `mmul(a, b)` multiplies matrices.
 | `append(x)` | `list` |
 | `pop()` | `list` |
 | `keys()`, `values()` | `dict`, `table` |
+| `get(k[, default])` | `dict` — the value under `k`, or `default` (`None`) if there is none; `d[k]` for a missing key is an error |
 | `len()` | `list`, `str`, `ivec`, `fvec`, `bvec`, `list[char]`, `matrix[int]`, `matrix[float]`, `matrix[bool]`, `matrix[char]` |
 | `find(substr)` | `str` — byte index of first match, or `-1` |
 

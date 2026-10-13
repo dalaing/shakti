@@ -74,6 +74,7 @@ Env *env_acquire(Env *parent) {
         }
         e->len = 0;
         e->rc = 1;
+        e->module = 0;
         e->parent = parent;
         if(parent) parent->rc++;
         return e;
@@ -99,10 +100,20 @@ void env_release(Env *e) {
     e->rc = 1;
     shakti_env_pool[shakti_env_pool_n++] = e;
 }
+/* The global scope seen from e: the nearest module top level, else the root.
+ * A name marked ENV_BIND_GLOBAL in an env (`global g`) is read and bound there. */
+static Env *env_global_scope(Env *e) {
+    while(e->parent && !e->module) e = e->parent;
+    return e;
+}
 void env_set_kind(Env *e, const char *name, V *val, unsigned kind) {
     uint32_t h = fnv1a(name);
     for(int i=0; i<e->len; i++) {
         if(e->hashes[i] == h && strcmp(e->names[i], name)==0) {
+            if(e->kinds[i] == ENV_BIND_GLOBAL && kind != ENV_BIND_GLOBAL) {
+                env_set_kind(env_global_scope(e), name, val, kind);
+                return;
+            }
             v_free(e->vals[i]);
             e->vals[i] = v_ref(val);
             e->kinds[i] = (uint8_t)kind;
@@ -139,6 +150,8 @@ int env_set_int_inplace(Env *e, const char *name, int64_t j) {
     for(; e; e=e->parent)
         for(int i=0; i<e->len; i++)
             if(e->hashes[i] == h && strcmp(e->names[i], name)==0) {
+                if(e->kinds[i] == ENV_BIND_GLOBAL)
+                    return env_set_int_inplace(env_global_scope(e), name, j);
                 V *cur = e->vals[i];
                 if(cur && cur->t == T_INT && cur->rc == 1) {
                     cur->j = j;
@@ -165,6 +178,8 @@ int env_update(Env *e, const char *name, V *val) {
     for(; e; e=e->parent)
         for(int i=0; i<e->len; i++)
             if(e->hashes[i] == h && strcmp(e->names[i], name)==0) {
+                if(e->kinds[i] == ENV_BIND_GLOBAL)
+                    return env_update(env_global_scope(e), name, val);
                 if (e->vals[i] != val) {
                     v_free(e->vals[i]);
                     e->vals[i] = v_ref(val);
@@ -180,7 +195,7 @@ V *env_get_here(Env *e, const char *name) {
     h = fnv1a(name);
     for (i = 0; i < e->len; i++)
         if (e->hashes[i] == h && strcmp(e->names[i], name) == 0)
-            return e->vals[i];
+            return e->kinds[i] == ENV_BIND_GLOBAL ? NULL : e->vals[i];
     return NULL;
 }
 V *env_get(Env *e, const char *name) {
@@ -188,7 +203,8 @@ V *env_get(Env *e, const char *name) {
     for(; e; e=e->parent)
         for(int i=0; i<e->len; i++)
             if(e->hashes[i] == h && strcmp(e->names[i], name)==0)
-                return e->vals[i];
+                return e->kinds[i] == ENV_BIND_GLOBAL
+                    ? env_get(env_global_scope(e), name) : e->vals[i];
     return NULL;
 }
 void env_ref(Env *e) { if(e) e->rc++; }

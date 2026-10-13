@@ -1965,7 +1965,16 @@ V *eval(Node *n, Env *e) {
         return r;
     }
     case N_DEL: return v_nil();
-    case N_GLOBAL: return v_nil();
+    case N_GLOBAL: {
+        /* In a function, mark each name so that reads and bindings of it there
+         * go to the global scope; at a module's top level it changes nothing. */
+        if (e->parent && !e->module) {
+            V *mark = v_nil();
+            i(n->nch, env_set_kind(e, n->ch[i]->sval, mark, ENV_BIND_GLOBAL));
+            v_free(mark);
+        }
+        return v_nil();
+    }
     case N_CLASS: {
         Env *cls_env = env_new(e);
         V *r = eval(n->ch[0], cls_env);

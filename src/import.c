@@ -98,6 +98,7 @@ V *do_import(const char *name, Env *e) {
     buf[got]='\n'; buf[got+1]=0;
     fclose(f);
     Env *mod_env = env_new(e);
+    mod_env->module = 1;
     Node *prog = parse(buf);
     V *r = eval(prog, mod_env);
     {

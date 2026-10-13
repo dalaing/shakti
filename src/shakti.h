@@ -73,7 +73,8 @@ struct Node {
 enum {
     ENV_BIND_USER = 0,
     ENV_BIND_IMPORT = 1,
-    ENV_BIND_INTERNAL = 2
+    ENV_BIND_INTERNAL = 2,
+    ENV_BIND_GLOBAL = 3   /* `global` marker: the name lives in the global scope */
 };
 
 struct Env {
@@ -84,6 +85,7 @@ struct Env {
     uint32_t *hashes;
     uint8_t *kinds;
     Env *parent;
+    int module;   /* a module's top level: the global scope of its functions */
 };
 
 /* Buffer ownership for vector/matrix payloads (J/F/B). */

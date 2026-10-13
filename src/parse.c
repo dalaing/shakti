@@ -1154,7 +1154,14 @@ static Node *parse_stmt(Lexer *l) {
         Node *n = node_new(N_GLOBAL);
         Token nm = lex_next(l);
         n->sval = strdup(nm.sval);
-        W(lex_peek(l).type == T_COMMA_,{lex_next(l); lex_next(l);})
+        Node *nn = node_new(N_NAME); nn->sval = strdup(nm.sval);
+        node_add(n, nn);
+        W(lex_peek(l).type == T_COMMA_,{
+            lex_next(l);
+            nm = lex_next(l);
+            nn = node_new(N_NAME); nn->sval = strdup(nm.sval);
+            node_add(n, nn);
+        })
         W(lex_peek(l).type == T_NEWLINE_,lex_next(l))
         return n;
     }

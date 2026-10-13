@@ -155,7 +155,7 @@ static V *server_invoke_fn(V *fn, V **args, int nargs, Env *e) {
     for (int i = 0; i < params->n; i++) {
         if (i < nargs)
             env_set(call_env, params->L[i]->s, args[i]);
-        else if (fn->defaults && i < fn->defaults->n && fn->defaults->L[i]->t != T_NIL)
+        else if (fn->defaults && i < fn->defaults->n && fn->defaults->L[i])
             env_set(call_env, params->L[i]->s, fn->defaults->L[i]);
     }
     Node *body = fn_ast[(int)fn->j];

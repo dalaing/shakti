@@ -1,4 +1,6 @@
 #!/bin/sh
+# Needs docker: runs the arguments in the image `shakti` (built from the repository's Dockerfile
+# the first time), with $__dir__ (Popen's cwd) mounted read-only at /shakti.
 [ "x`docker images -q shakti`" \!= "x" ] || docker build -t shakti ../../
 docker run --rm -e TERM=dumb -i \
   -e LOGNAME="$USER" -w /shakti  \

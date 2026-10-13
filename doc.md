@@ -63,7 +63,7 @@ Copy a section into its own file if you need to run it alone (for example IPC se
 | *(core)* | `table_csv.ie` | CSV/TSV `save` / `load` |
 | `import json` | `json_demo.ie` | JSON file load / table / save |
 | *(core)* | `sh_demo.ie` | `sh(cmd)` wait status (`true` / `false`) |
-| `import subprocess` | `subprocess_demo.ie` | `subprocess.Popen` ([`examples/subprocess_demo.ie`](examples/subprocess_demo.ie)) |
+| `import subprocess` | `subprocess_demo.ie` | `subprocess.Popen` ([`examples/subprocess_demo.ie`](examples/subprocess_demo.ie)); runs the command in a docker container through `lib/subspace/run`, so it needs docker and `SHAKTI_LIB` set to the lib directory |
 | `import sql` | `sql_demo.ie` | Select, insert, update, delete, join |
 | `import graph` | `graph_demo.ie` | Knowledge graph triples, query, path |
 | `import gfx` | `gfx_demo.ie` | Pixel window + click drawing |
@@ -462,7 +462,7 @@ k : ktable(a:1, b:2)
   `waitpid` status, not a bash 0–255 exit code — test with
   `rc = 0` / `rc != 0`. Disabled when `SHAKTI_SAFE=1` or `SHAKTI_ALLOW_EXEC=0`.
   Not available on Windows or WASM builds.
-- `subprocess()` / `load(dir_with_run, …)` — spawn a directory `run` helper (PTY). Disabled when `SHAKTI_SAFE=1` or `SHAKTI_ALLOW_EXEC=0`. Untrusted `.ie` input is otherwise equivalent to an untrusted shell script; see README security notes.
+- `subprocess()` / `load(dir_with_run, …)` — spawn a directory `run` helper (PTY). It is spawned through `/proc/self/fd`, so this works on Linux only. Disabled when `SHAKTI_SAFE=1` or `SHAKTI_ALLOW_EXEC=0`. Untrusted `.ie` input is otherwise equivalent to an untrusted shell script; see README security notes.
 - Parser nesting is capped at 40; interpreter call depth defaults to 3000 (`SHAKTI_CALL_MAX_DEPTH`).
 
 ## Process / REPL

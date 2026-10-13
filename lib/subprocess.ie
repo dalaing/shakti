@@ -1,3 +1,7 @@
+# subprocess — Popen runs a command through lib/subspace/run, which runs it in a docker container
+# (image `shakti`, built from the repository's Dockerfile on first use) with cwd mounted
+# read-only at /shakti: it needs docker, and SHAKTI_LIB set to the lib directory.
+
 def flatten(a):
 	def flat2(a,b):
 		if type(b)='list':
@@ -23,7 +27,12 @@ def prepend(a,b):
 	a.append(b)
 	return reverse(a)
 
-default_cwd:__parent__
+# the directory holding subspace/run: the module's own directory isn't visible from here
+def subspace_dir():
+	lib:getenv("SHAKTI_LIB")
+	if lib=None:
+		raise "subprocess: set SHAKTI_LIB to the lib directory (Popen runs lib/subspace/run)"
+	return path_join(lib,"subspace")
 
 class Popen:
 	def __init__(*args, executable:None, stdin:None, stdout:None, shell:False, cwd:None, env:None):
@@ -40,12 +49,12 @@ class Popen:
 		if not executable=None:
 			args:prepend(args,executable)
 		if cwd=None:
-			cwd:default_cwd
-		comm: load(__dir__ + "/subspace/",*args,__dir__:cwd)
-		if(type(comm)="dict"):
-			raise "Failed to open subspace"
+			cwd:getcwd()
+		comm: load(subspace_dir(),*args,__dir__:cwd)
+		if type(comm)!="subprocess":
+			raise "Failed to open subspace: " + str(comm)
 		for k,v in env:
-			comm(f"export {quote(k)}={quote(string(v))};")
+			comm(f"export {quote(k)}={quote(str(v))};")
 		if cwd:
 			comm(f"cd {quote(cwd)};")
 		shell:"exec"
@@ -59,7 +68,7 @@ class Popen:
 		if stdin!=None:
 			comm(stdin)
 		self.status: None
-		def communicate(a,b,input:None,timeout:None):
+		def communicate(a:None,b:None,input:None,timeout:None):
 			if input=None:
 				input:a
 			if timeout=None:
@@ -91,7 +100,7 @@ class Popen:
 					if t=shell:
 						buffer[1]: True
 		self.communicate: communicate
-	def wait(b,timeout:None):
+	def wait(b:None,timeout:None):
 		if timeout=None:
 			timeout:b
 		if timeout=None:

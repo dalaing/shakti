@@ -575,6 +575,8 @@ Explicit forms (same first-column key; no `on` clause):
 | `a outer b` | Full outer equi-join (tables only) |
 | `a union b` | Keyed union-join on tables; order-preserving unique concat on lists/`ivec`/`fvec` |
 
+`outer` is a keyword only between two operands; elsewhere it is a name (`outer: 1`, `f(outer)`).
+
 SQL `t1 join t2 on col` remains unimplemented.
 
 ## Asof join helpers

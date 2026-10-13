@@ -135,10 +135,18 @@ static int is_jux_arg_token(int tt) {
         || tt == T_CHARZ_ || tt == T_CVECZ_ || tt == T_STR_ || tt == T_LPAREN_ || tt == T_LBRACKET_ || tt == T_MINUS_;
 }
 
+/* `outer` is a keyword only after an expression (`a outer b`); elsewhere it is a name */
+static int peek_is_outer(Lexer *l) {
+    Token pk = lex_peek(l);
+    return pk.type == T_NAME_ && !strcmp(pk.sval, "outer");
+}
+
 static int is_jux_arg_start(Lexer *l) {
     Token pk = lex_peek(l);
     if (pk.type == T_MINUS_)
         return lex_peek_is_signed_literal(l);
+    if (peek_is_outer(l))
+        return 0;
     return is_jux_arg_token(pk.type);
 }
 
@@ -853,7 +861,7 @@ static Node *parse_asof_comma(Lexer *l) {
             node_add(r,n);
             node_add(r,parse_ternary(l));
             n=r;
-        }else if(lex_peek(l).type==T_OUTER_){
+        }else if(peek_is_outer(l)){
             lex_next(l);
             Node *r=node_new(N_OUTER_JOIN);
             node_add(r,n);
@@ -1196,7 +1204,7 @@ static Node *parse_stmt(Lexer *l) {
     if(lex_peek(l).type == T_UNION_) {
         return parse_union_outer(l, expr, N_UNION_JOIN);
     }
-    if(lex_peek(l).type == T_OUTER_) {
+    if(peek_is_outer(l)) {
         return parse_union_outer(l, expr, N_OUTER_JOIN);
     }
     pk = lex_peek(l);

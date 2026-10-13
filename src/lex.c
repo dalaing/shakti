@@ -407,7 +407,6 @@ static Token lex_raw(Lexer *l) {
         else if(!strcmp(t.sval,"join"))     t.type=T_JOIN_;
         else if(!strcmp(t.sval,"on"))       t.type=T_ON_;
         else if(!strcmp(t.sval,"union"))    t.type=T_UNION_;
-        else if(!strcmp(t.sval,"outer"))    t.type=T_OUTER_;
         return t;
     }
     l->pos = p+1;

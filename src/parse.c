@@ -169,25 +169,56 @@ static Node *parse_jux_arg(Lexer *l) {
     return parse_atom(l);
 }
 
-static const char *expect_tok_name(int t) {
-    switch (t) {
-    case T_INDENT_: return "indent";
-    case T_DEDENT_: return "dedent";
-    case T_NEWLINE_: return "newline";
-    case T_NAME_: return "name";
-    case T_COLON_: return "':'";
-    case T_EOF_: return "end of input";
-    default: return NULL;
-    }
+/* Parse errors name a token by its spelling, or by its kind for literals,
+ * names and layout. */
+static const char *const tok_names[] = {
+    [T_FSTR_] = "f-string", [T_DEDENT_] = "dedent", [T_NEWLINE_] = "newline",
+    [T_INDENT_] = "indent", [T_EOF_] = "end of input", [T_STR_] = "string",
+    [T_DATETIME_] = "datetime", [T_INT_] = "number", [T_FLOAT_] = "number",
+    [T_NAME_] = "name", [T_CHARZ_] = "char", [T_CVECZ_] = "list[char]",
+    [T_DEF_] = "'def'", [T_RETURN_] = "'return'", [T_IF_] = "'if'",
+    [T_ELIF_] = "'elif'", [T_ELSE_] = "'else'", [T_WHILE_] = "'while'",
+    [T_FOR_] = "'for'", [T_IN_] = "'in'", [T_BREAK_] = "'break'",
+    [T_CONTINUE_] = "'continue'", [T_AND_] = "'and'", [T_OR_] = "'or'",
+    [T_NOT_] = "'not'", [T_TRUE_] = "'True'", [T_FALSE_] = "'False'",
+    [T_NONE_] = "'None'", [T_IMPORT_] = "'import'", [T_TRY_] = "'try'",
+    [T_EXCEPT_] = "'except'", [T_FINALLY_] = "'finally'", [T_AS_] = "'as'",
+    [T_LAMBDA_] = "'lambda'", [T_PASS_] = "'pass'", [T_CLASS_] = "'class'",
+    [T_GLOBAL_] = "'global'", [T_DEL_] = "'del'", [T_RAISE_] = "'raise'",
+    [T_WITH_] = "'with'", [T_YIELD_] = "'yield'", [T_SELECT_] = "'select'",
+    [T_UPDATE_] = "'update'", [T_DELETE_] = "'delete'", [T_BY_] = "'by'",
+    [T_FROM_] = "'from'", [T_WHERE_] = "'where'", [T_CREATE_] = "'create'",
+    [T_INSERT_] = "'insert'", [T_INTO_] = "'into'", [T_VALUES_] = "'values'",
+    [T_JOIN_] = "'join'", [T_ON_] = "'on'", [T_UNION_] = "'union'",
+    [T_OUTER_] = "'outer'", [T_PLUSEQ_] = "'+='", [T_PLUS_] = "'+'",
+    [T_MINUSEQ_] = "'-='", [T_MINUS_] = "'-'", [T_DSTAR_] = "'**'",
+    [T_STAREQ_] = "'*='", [T_STAR_] = "'*'", [T_DSLASH_] = "'//'",
+    [T_SLASHEQ_] = "'/='", [T_SLASH_] = "'/'", [T_PERCENT_] = "'%'",
+    [T_EQ_] = "'='", [T_NE_] = "'!='", [T_LE_] = "'<='", [T_LT_] = "'<'",
+    [T_GE_] = "'>='", [T_GT_] = "'>'", [T_LPAREN_] = "'('", [T_RPAREN_] = "')'",
+    [T_LBRACKET_] = "'['", [T_RBRACKET_] = "']'", [T_LBRACE_] = "'{'",
+    [T_RBRACE_] = "'}'", [T_COMMA_] = "','", [T_COLON_] = "':'", [T_DOT_] = "'.'",
+    [T_SEMI_] = "';'", [T_AT_] = "'@'",
+};
+static const char *tok_name(int t) {
+    if (t < 0 || t >= (int)(sizeof tok_names / sizeof *tok_names) || !tok_names[t])
+        return "token";
+    return tok_names[t];
+}
+/* A token as a parse error shows it: a name or number with its text. */
+static const char *tok_desc(const Token *t, char *buf, size_t cap) {
+    if (t->type == T_NAME_ || t->type == T_INT_ || t->type == T_FLOAT_)
+        snprintf(buf, cap, "%s '%.64s'", tok_name(t->type), t->sval);
+    else
+        snprintf(buf, cap, "%s", tok_name(t->type));
+    return buf;
 }
 static void expect(Lexer *l, int type) {
     if (l->failed) return;
     Token t = lex_next(l);
     if(t.type != type) {
-        const char *en = expect_tok_name(type);
-        const char *gn = expect_tok_name(t.type);
-        if (en && gn) parse_fail("parse error: expected %s, got %s", en, gn);
-        else parse_fail("parse error: expected token %d, got %d", type, t.type);
+        char got[96];
+        parse_fail("parse error: expected %s, got %s", tok_name(type), tok_desc(&t, got, sizeof got));
     }
 }
 static Node *parse_atom_body(Lexer *l) {
@@ -308,9 +339,11 @@ static Node *parse_atom_body(Lexer *l) {
     case T_SELECT_: case T_UPDATE_: case T_DELETE_:
         l->has_peek = 1; l->peek = t;
         return parse_query(l);
-    default:
-        parse_fail("parse error: unexpected token %d ('%s')", t.type, t.sval);
+    default: {
+        char got[96];
+        parse_fail("parse error: unexpected %s", tok_desc(&t, got, sizeof got));
         return node_new(N_NONE);
+    }
     }
 }
 static Node *parse_atom(Lexer *l) {

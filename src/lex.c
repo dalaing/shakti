@@ -334,6 +334,13 @@ static Token lex_raw(Lexer *l) {
                 if (neg_lit) t.ival = -t.ival;
             }
         }
+        {
+            /* Keep the spelling, for parse errors. */
+            size_t tn = p - start + (size_t)neg_lit;
+            if (tn >= sizeof t.sval) tn = sizeof t.sval - 1;
+            memcpy(t.sval, s + start - neg_lit, tn);
+            t.sval[tn] = 0;
+        }
         l->pos = p;
         return t;
         }

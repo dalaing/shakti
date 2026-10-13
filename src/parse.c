@@ -713,26 +713,19 @@ static Node *parse_query(Lexer *l) {
                 }
                 continue;
             }
-            if (kw.type == T_UPDATE_ && lex_peek(l).type == T_NAME_) {
-                Token nm = lex_next(l);
-                if (lex_peek(l).type == T_COLON_) {
-                    lex_next(l);
-                    Node *as = node_new(N_ASSIGN);
-                    Node *ln = node_new(N_NAME);
-                    ln->sval = strdup(nm.sval);
-                    node_add(as, ln);
-                    node_add(as, parse_expr(l));
-                    node_add(cols, as);
-                    if (lex_peek(l).type == T_COMMA_) lex_next(l);
-                    continue;
-                }
-                l->has_peek = 1;
-                l->peek = nm;
-            }
             if (kw.type == T_SELECT_) {
                 parse_select_col(l, cols);
             } else {
-                node_add(cols, parse_expr(l));
+                Node *c = parse_expr(l);
+                /* update's `col: expr` (a name, then ':'), read as call keywords are */
+                if (kw.type == T_UPDATE_ && c && c->type == N_NAME && lex_peek(l).type == T_COLON_) {
+                    lex_next(l);
+                    Node *as = node_new(N_ASSIGN);
+                    node_add(as, c);
+                    node_add(as, parse_expr(l));
+                    c = as;
+                }
+                node_add(cols, c);
             }
             if (lex_peek(l).type == T_COMMA_) lex_next(l);
         }

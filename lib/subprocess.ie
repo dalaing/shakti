@@ -18,7 +18,7 @@ def quote(x):
 			a:a+"\\"+c
 	return a
 
-def insert(a,b):
+def prepend(a,b):
 	a:reverse(a)
 	a.append(b)
 	return reverse(a)
@@ -29,16 +29,21 @@ class Popen:
 	def __init__(*args, executable:None, stdin:None, stdout:None, shell:False, cwd:None, env:None):
 		args: flatten(args)
 		input_hub:input
-		if not env: env: {}
+		if not env:
+			env: {}
 		if shell and executable=None:
 			executable:"/bin/sh"
-			args:insert(args,"-c")
+			args:prepend(args,"-c")
 		if shell:
-			if len(args)>2: raise "Popen(shell:True) requires a single arg"
-		if not executable=None: args:insert(args,executable)
-		if cwd=None:cwd:default_cwd
+			if len(args)>2:
+				raise "Popen(shell:True) requires a single arg"
+		if not executable=None:
+			args:prepend(args,executable)
+		if cwd=None:
+			cwd:default_cwd
 		comm: load(__dir__ + "/subspace/",*args,__dir__:cwd)
-		if(type(comm)="dict"):raise "Failed to open subspace"
+		if(type(comm)="dict"):
+			raise "Failed to open subspace"
 		for k,v in env:
 			comm(f"export {quote(k)}={quote(string(v))};")
 		if cwd:
@@ -49,14 +54,20 @@ class Popen:
 		comm(shell)
 		comm("\r")
 		buffer:["",False]
-		if stdout=None: stdout: lambda x:print(x)
-		if stdin<>None: comm(stdin)
+		if stdout=None:
+			stdout: lambda x:print(x)
+		if stdin!=None:
+			comm(stdin)
 		self.status: None
 		def communicate(a,b,input:None,timeout:None):
-			if input=None:input:a
-			if timeout=None:timeout:b
-			if input<>None: comm(input)
-			if type(timeout)='str' or type(timeout)='int':timeout:float(timeout)
+			if input=None:
+				input:a
+			if timeout=None:
+				timeout:b
+			if input!=None:
+				comm(input)
+			if type(timeout)='str' or type(timeout)='int':
+				timeout:float(timeout)
 			if self.status=None:
 				self.status:comm.status
 				for x in comm(timeout):
@@ -68,7 +79,8 @@ class Popen:
 			else:
 				buffer[0]: ""
 			for x in parts:
-				if x[-1]="\r": x: x[:-1]
+				if x[-1]="\r":
+					x: x[:-1]
 				if buffer[1]:
 					stdout(x)
 				elif len(x) < len(shell):
@@ -80,7 +92,8 @@ class Popen:
 						buffer[1]: True
 		self.communicate: communicate
 	def wait(b,timeout:None):
-		if timeout=None:timeout:b
+		if timeout=None:
+			timeout:b
 		if timeout=None:
 			while self.status=None:
 				self.communicate()

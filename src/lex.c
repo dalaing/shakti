@@ -468,6 +468,7 @@ Token lex_next(Lexer *l) {
     if(l->has_peek) { l->has_peek=0; t = l->peek; }
     else t = lex_raw(l);
     lex_note_token(l, t);
+    if(t.type == T_NEWLINE_) l->newlines++;
     return t;
 }
 Token lex_peek(Lexer *l) {

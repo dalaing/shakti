@@ -54,6 +54,8 @@ typedef struct Lexer {
     Token peek;
     /* 1 after a noun/literal/closer: next '-' before a digit is subtract, not sign. */
     int noun_pos;
+    /* NEWLINE tokens consumed so far: tells the parser where a one-line suite ends. */
+    int newlines;
 } Lexer;
 
 struct Node {

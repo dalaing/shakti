@@ -180,6 +180,9 @@ inlining is recovered with LTO on the default link (see [README build](README.md
 - **Compare** with `=` — `if x = 1:`, `while i < len(s):`
 - Dict literals and slices keep `:` — `{k: v}`, `a[1:3]`
 - `==` is not supported
+- A suite is an indented block, or simple statements on the line after the `:` (Python):
+  `def f(a): return a*10`, `if c: x: 1; y: 2`, `else: pass`. A compound statement
+  (`if`, `for`, `def`, …) after the `:` needs its own line.
 - Integer bitwise helpers: `band(a,b)`, `bor(a,b)`, `bxor(a,b)`, `bnot(a)`,
   `shl(a,b)`, `shr(a,b)` — `shl`/`shr` are logical shifts on the low 64 bits;
   shift counts must be in `0..63`

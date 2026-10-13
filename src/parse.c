@@ -873,28 +873,54 @@ static Node *parse_block(Lexer *l) {
     if(lex_peek(l).type == T_DEDENT_) lex_next(l);
     return block;
 }
+static int is_compound_start(int tt) {
+    return tt == T_IF_ || tt == T_WHILE_ || tt == T_FOR_ || tt == T_DEF_ || tt == T_TRY_
+        || tt == T_CLASS_ || tt == T_WITH_ || tt == T_AT_;
+}
+/* The body after a compound statement's ':' — an indented block on the next lines, or simple
+ * statements on the same line (`if c: x: 1; y: 2`, `def f(a): return a*10`), as in Python. */
+static Node *parse_suite(Lexer *l) {
+    if(lex_peek(l).type == T_NEWLINE_) {
+        lex_next(l);
+        return parse_block(l);
+    }
+    Node *block = node_new(N_BLOCK);
+    int line_end = l->newlines;
+    for(;;) {
+        int tt = lex_peek(l).type;
+        if(tt == T_EOF_ || tt == T_DEDENT_ || l->failed) break;
+        if(is_compound_start(tt)) {
+            parse_fail("parse error: a compound statement after ':' needs its own line");
+            return block;
+        }
+        Node *s = parse_stmt(l);
+        if(s) node_add(block, s);
+        W(lex_peek(l).type == T_SEMI_,lex_next(l))
+        if(l->newlines != line_end) break;
+        if(lex_peek(l).type == T_NEWLINE_) { lex_next(l); break; }
+    }
+    if(block->nch == 0) parse_fail("parse error: expected a statement after ':'");
+    return block;
+}
 static Node *parse_if(Lexer *l) {
     Node *n = node_new(N_IF);
     Node *cond = parse_expr(l);
     expect(l, T_COLON_);
-    expect(l, T_NEWLINE_);
-    Node *body = parse_block(l);
+    Node *body = parse_suite(l);
     node_add(n, cond);
     node_add(n, body);
     while(lex_peek(l).type == T_ELIF_) {
         lex_next(l);
         Node *econd = parse_expr(l);
         expect(l, T_COLON_);
-        expect(l, T_NEWLINE_);
-        Node *ebody = parse_block(l);
+        Node *ebody = parse_suite(l);
         node_add(n, econd);
         node_add(n, ebody);
     }
     if(lex_peek(l).type == T_ELSE_) {
         lex_next(l);
         expect(l, T_COLON_);
-        expect(l, T_NEWLINE_);
-        Node *ebody = parse_block(l);
+        Node *ebody = parse_suite(l);
         node_add(n, node_new(N_BOOL));
         n->ch[n->nch-1]->ival = 1;
         node_add(n, ebody);
@@ -905,8 +931,7 @@ static Node *parse_while(Lexer *l) {
     Node *n = node_new(N_WHILE);
     Node *cond = parse_expr(l);
     expect(l, T_COLON_);
-    expect(l, T_NEWLINE_);
-    Node *body = parse_block(l);
+    Node *body = parse_suite(l);
     node_add(n, cond);
     node_add(n, body);
     return n;
@@ -931,8 +956,7 @@ static Node *parse_for(Lexer *l) {
     expect(l, T_IN_);
     Node *iter = parse_expr(l);
     expect(l, T_COLON_);
-    expect(l, T_NEWLINE_);
-    Node *body = parse_block(l);
+    Node *body = parse_suite(l);
     node_add(n, vars);
     node_add(n, iter);
     node_add(n, body);
@@ -975,8 +999,7 @@ static Node *parse_def(Lexer *l) {
         if(lex_peek(l).type == T_GT_) { lex_next(l); parse_expr(l);  }
     }
     expect(l, T_COLON_);
-    expect(l, T_NEWLINE_);
-    Node *body = parse_block(l);
+    Node *body = parse_suite(l);
     Node *n = node_new(N_DEF);
     n->sval = strdup(name.sval);
     node_add(n, params);
@@ -986,8 +1009,7 @@ static Node *parse_def(Lexer *l) {
 }
 static Node *parse_try(Lexer *l) {
     expect(l, T_COLON_);
-    expect(l, T_NEWLINE_);
-    Node *try_body = parse_block(l);
+    Node *try_body = parse_suite(l);
     Node *n = node_new(N_TRY);
     node_add(n, try_body);
     if(lex_peek(l).type == T_EXCEPT_) {
@@ -1001,22 +1023,21 @@ static Node *parse_try(Lexer *l) {
             n->sval = strdup(ename.sval);
         }
         expect(l, T_COLON_);
-        expect(l, T_NEWLINE_);
-        Node *except_body = parse_block(l);
+        Node *except_body = parse_suite(l);
         node_add(n, except_body);
     } else {
         node_add(n, node_new(N_PASS));
     }
     if(lex_peek(l).type == T_ELSE_) {
-        lex_next(l); expect(l, T_COLON_); expect(l, T_NEWLINE_);
-        Node *else_body = parse_block(l);
+        lex_next(l); expect(l, T_COLON_);
+        Node *else_body = parse_suite(l);
         node_add(n, else_body);
     } else {
         node_add(n, node_new(N_PASS));
     }
     if(lex_peek(l).type == T_FINALLY_) {
-        lex_next(l); expect(l, T_COLON_); expect(l, T_NEWLINE_);
-        Node *finally_body = parse_block(l);
+        lex_next(l); expect(l, T_COLON_);
+        Node *finally_body = parse_suite(l);
         node_add(n, finally_body);
     } else {
         node_add(n, node_new(N_PASS));
@@ -1031,8 +1052,7 @@ static Node *parse_class(Lexer *l) {
         expect(l, T_RPAREN_);
     }
     expect(l, T_COLON_);
-    expect(l, T_NEWLINE_);
-    Node *body = parse_block(l);
+    Node *body = parse_suite(l);
     Node *n = node_new(N_CLASS);
     n->sval = strdup(name.sval);
     node_add(n, body);
@@ -1168,8 +1188,7 @@ static Node *parse_stmt(Lexer *l) {
             n->sval = strdup(vname.sval);
         }
         expect(l, T_COLON_);
-        expect(l, T_NEWLINE_);
-        Node *body = parse_block(l);
+        Node *body = parse_suite(l);
         node_add(n, body);
         return n;
     }

@@ -5,6 +5,7 @@ run   ./shakti · ./shakti f.ie · ./shakti -c '…'
 bind   : assign              = compare  (== unsupported)
 call   n(-1) after name      not n - 1  → use n + (-1)
 indent suites under def/if/elif/else/while/for/class
+       or simple stmts after ':' · def f(a): return a*10
 
 stmt   x: e · def f(a, b:2): · return e · import m
        if e: / elif / else: · while e: · for x in e:

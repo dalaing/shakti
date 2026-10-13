@@ -666,9 +666,9 @@ static int names_dict_builtin(V *fn) {
 
 /* append and pop change their first argument in place: a shared list there is copied first, into
    the name or index the call's first argument (n->ch[1]) is; -1 when it has no such place (a
-   spread `*xs` has none). */
+   spread `*xs` has none). n is NULL when there is no call node: nothing to copy then. */
 static int cow_first_arg(Env *e, const char *builtin, Node *n, V **args, int nargs) {
-    if ((strcmp(builtin, "pop") && strcmp(builtin, "append")) || nargs < 1 || n->nch < 2 ||
+    if (!n || (strcmp(builtin, "pop") && strcmp(builtin, "append")) || nargs < 1 || n->nch < 2 ||
         n->ch[1]->type == N_KWARG)
         return 0;
     return cow_list_arg(e, n->ch[1]->type == N_SPLAT ? NULL : n->ch[1], &args[0]);
@@ -683,14 +683,17 @@ static V *call_builtin_value(V *fn, Node *n, V **args, int nargs, V **kwnames, V
     return builtin_call(fn->s, args, nargs, kwnames, kwvals, nkw, e);
 }
 
-/* Run a function value on the evaluated arguments of call n: a builtin through
-   call_builtin_value; a user function with its arguments bound by fn_bind_args. */
-static V *call_fn(V *fn, Node *n, V **args, int nargs, V **kwnames, V **kwvals, int nkw, Env *e) {
+/* Run a function value on the evaluated arguments of call n (NULL when there is none): a builtin
+   through call_builtin_value; a user function with its arguments bound by fn_bind_args. self,
+   when given, is bound first for a user function: in a method `self` is implicit. */
+static V *call_fn(V *fn, V *self, Node *n, V **args, int nargs, V **kwnames, V **kwvals, int nkw,
+                  Env *e) {
     if (fn->n == -1)
         return call_builtin_value(fn, n, args, nargs, kwnames, kwvals, nkw, e);
     if (fn->j < 0 || fn->j >= fn_ast_n || !fn_ast[(int)fn->j])
         return v_err("call: bad function");
     Env *call_env = env_acquire(fn->closure);
+    if(self) env_set(call_env, "self", self);
     fn_bind_args(call_env, fn->params, fn->defaults, args, nargs, kwnames, kwvals, nkw);
     Node *body = fn_ast[(int)fn->j];
     int npush = push_list_vals(args, nargs) + push_list_vals(kwvals, nkw);
@@ -704,6 +707,29 @@ static V *call_fn(V *fn, Node *n, V **args, int nargs, V **kwnames, V **kwvals, 
     }
     env_release(call_env);
     return result;
+}
+
+static V *obj_str(V *obj);
+
+/* Calling a class makes an instance and runs __init__ (its own or a base's, if any) on it. */
+static V *instantiate(V *cls, V **args, int nargs, V **kwnames, V **kwvals, int nkw, Env *e) {
+    V *obj = v_dict_empty();
+    obj->cls = v_ref(cls);
+    v_obj_str = obj_str;
+    V *init = v_dict_get(cls, "__init__");
+    if(init && init->t == T_FN) {
+        V *r = call_fn(init, obj, NULL, args, nargs, kwnames, kwvals, nkw, e);
+        if(r->t == T_ERR) { v_free(obj); return r; }
+        v_free(r);
+    }
+    return obj;
+}
+
+/* An instance's __str__(), or NULL when its class has none. */
+static V *obj_str(V *obj) {
+    V *fn = v_dict_get(obj, "__str__");
+    if(!fn || fn->t != T_FN || fn->n == -1) return NULL;   /* a user function's */
+    return call_fn(fn, obj, NULL, NULL, 0, NULL, NULL, 0, NULL);
 }
 
 V *eval(Node *n, Env *e) {
@@ -1648,8 +1674,17 @@ V *eval(Node *n, Env *e) {
             if(obj->t == T_DICT) {
                 attr = v_dict_get(obj, method);
             }
-            if(attr && attr->t == T_FN) {
-                V *result = call_fn(attr, n, args, nargs, kwnames, kwvals, nkw, e);
+            if(attr && (attr->t == T_FN || v_is_class(attr))) {
+                /* obj.m(): self is obj. Base.m() inside a method of a derived class: self stays. */
+                V *self = NULL;
+                if(v_is_object(obj)) self = obj;
+                else if(v_is_class(obj)) {
+                    V *cur = env_get(e, "self");
+                    if(v_instance_of(cur, obj)) self = cur;
+                }
+                V *result = attr->t == T_FN
+                    ? call_fn(attr, self, n, args, nargs, kwnames, kwvals, nkw, e)
+                    : instantiate(attr, args, nargs, kwnames, kwvals, nkw, e);
                 v_free(obj);
                 for(int i=0;i<nargs;i++) v_free(args[i]);
                 for(int i=0;i<nkw;i++) { v_free(kwnames[i]); v_free(kwvals[i]); }
@@ -1739,14 +1774,15 @@ V *eval(Node *n, Env *e) {
             free(args); free(kwnames); free(kwvals);
             return result;
         }
-        if(!fn || fn->t != T_FN) {
+        if(!fn || (fn->t != T_FN && !v_is_class(fn))) {
             if(fn) v_free(fn);
             for(int i=0;i<nargs;i++) v_free(args[i]);
             for(int i=0;i<nkw;i++) { v_free(kwnames[i]); v_free(kwvals[i]); }
             free(args); free(kwnames); free(kwvals);
             return v_errf("'%s' is not callable", fn_node->sval ? fn_node->sval : "?");
         }
-        V *result = call_fn(fn, n, args, nargs, kwnames, kwvals, nkw, e);
+        V *result = fn->t == T_FN ? call_fn(fn, NULL, n, args, nargs, kwnames, kwvals, nkw, e)
+                                  : instantiate(fn, args, nargs, kwnames, kwvals, nkw, e);
         v_free(fn);
         for(int i=0;i<nargs;i++) v_free(args[i]);
         for(int i=0;i<nkw;i++) { v_free(kwnames[i]); v_free(kwvals[i]); }
@@ -2054,6 +2090,22 @@ V *eval(Node *n, Env *e) {
     case N_DEL: return v_nil();
     case N_GLOBAL: return v_nil();
     case N_CLASS: {
+        /* cls link: [name, bases...]; the bases are named in the header and must be classes. */
+        int nb = n->nch > 1 ? n->ch[1]->nch : 0;
+        V *link = v_list(1 + nb);
+        link->L[0] = v_str(n->sval);
+        for(int i=0; i<nb; i++) {
+            V *b = eval(n->ch[1]->ch[i], e);
+            link->L[1+i] = b;
+            if(!v_is_class(b)) {
+                V *err = b->t == T_ERR ? v_ref(b) : v_errf("class %s: base %d is not a class", n->sval, i+1);
+                v_free(link);
+                g_error = 1;
+                if(g_error_val) v_free(g_error_val);
+                g_error_val = err;
+                return v_nil();
+            }
+        }
         Env *cls_env = env_new(e);
         V *r = eval(n->ch[0], cls_env);
         v_free(r);
@@ -2064,6 +2116,7 @@ V *eval(Node *n, Env *e) {
             vals->L[i] = v_ref(cls_env->vals[i]);
         })
         V *cls = v_dict(keys, vals);
+        cls->cls = link;
         env_set(e, n->sval, cls);
         v_free(keys); v_free(vals);
         env_free(cls_env);

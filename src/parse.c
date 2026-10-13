@@ -1044,11 +1044,17 @@ static Node *parse_try(Lexer *l) {
     }
     return n;
 }
+/* class name(base, ...): body  ->  N_CLASS name [body, N_LIST of base expressions] */
 static Node *parse_class(Lexer *l) {
     Token name = lex_next(l);
+    Node *bases = node_new(N_LIST);
     if(lex_peek(l).type == T_LPAREN_) {
         lex_next(l);
-        W(lex_peek(l).type != T_RPAREN_ && lex_peek(l).type != T_EOF_,lex_next(l))
+        W(lex_peek(l).type != T_RPAREN_ && lex_peek(l).type != T_EOF_ && !l->failed,{
+            node_add(bases, parse_expr(l));
+            if(lex_peek(l).type != T_COMMA_) break;
+            lex_next(l);
+        })
         expect(l, T_RPAREN_);
     }
     expect(l, T_COLON_);
@@ -1057,6 +1063,7 @@ static Node *parse_class(Lexer *l) {
     Node *n = node_new(N_CLASS);
     n->sval = strdup(name.sval);
     node_add(n, body);
+    node_add(n, bases);
     return n;
 }
 /* Apply a decorator chain to a value expression.

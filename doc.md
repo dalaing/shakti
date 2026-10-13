@@ -12,6 +12,7 @@ Value type tags are layout 1: `char` is 4, `str` is 5, then vectors (`list[int]`
 - [Syntax and builtins](#syntax-and-builtins)
 - [Table joins](#table-joins)
 - [Decorators](#decorators)
+- [Classes](#classes)
 - [Each (`@`)](#each)
 - [`sql` module](#sql-module)
 - [graph module](#graph-module)
@@ -258,6 +259,40 @@ double : lambda x: x + x
 expressions, attributes, or unpacking.
 
 Leading `@` decorates. Expression `@` is each. Matrix multiply is `mmul(a, b)`.
+
+## Classes
+
+A `class` statement binds a dict of its members (`C.x`, `C["x"]`). Calling the
+class makes an instance and runs `__init__`, if there is one, with the call's
+arguments. In a method `self` is implicit: it is the instance the method was
+called on. Attributes are read and set with `.`; an instance's missing
+attribute comes from its class, and a class's from its bases, named in the
+header and searched in order.
+
+```ie
+class Shape:
+    sides : 0
+    def __init__(name):
+        self.name : name
+    def describe():
+        return self.name + " " + str(self.sides)
+
+class Square(Shape):
+    sides : 4
+    def __init__(s):
+        Shape.__init__("square")    # a base's method, on the same self
+        self.s : s
+    def area():
+        return self.s * self.s
+
+sq : Square(3)
+print(sq.describe(), sq.area())     # square 4 9
+print(isinstance(sq, Shape))       # True
+```
+
+A class prints as `<class Square>`; an instance through its `__str__` method
+(`print`, `str`, f-strings), else as `<Square object>`. `type` of either is
+`dict`. See [`examples/oop.ie`](examples/oop.ie).
 
 ## Each (`@`)
 

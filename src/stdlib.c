@@ -647,8 +647,10 @@ V *bi_all(V **a, in) {
     i(n,{P(!v_truthy(a[i]),v_bool(0))})
     return v_bool(1);
 }
+extern int v_instance_of(V *obj, V *cls);
 V *bi_isinstance(V **a, in) {
     P(n < 2,v_bool(0))
+    P(a[1]->t == T_DICT,v_bool(v_instance_of(a[0], a[1])))
     const char *want = a[1]->t == T_STR ? a[1]->s : "";
     const char *got = type_name(a[0]->t);
     return v_bool(!strcmp(want, got));
@@ -656,6 +658,7 @@ V *bi_isinstance(V **a, in) {
 V *bi_hasattr(V **a, in) {
     P(n < 2 || (a[0]->t != T_DICT && a[0]->t != T_TABLE),v_bool(0))
     P(a[1]->t != T_STR,v_bool(0))
+    P(a[0]->t == T_DICT,v_bool(v_dict_get(a[0], a[1]->s) != NULL))
     for (int64_t i = 0; i < a[0]->keys->n; i++) {
         V *k = a[0]->keys->L[i];
         P(k->t == T_STR && !strcmp(k->s, a[1]->s),v_bool(1))
@@ -664,6 +667,10 @@ V *bi_hasattr(V **a, in) {
 }
 V *bi_getattr(V **a, in) {
     P(n < 2 || (a[0]->t != T_DICT && a[0]->t != T_TABLE) || a[1]->t != T_STR,v_nil())
+    if (a[0]->t == T_DICT) {
+        V *r = v_dict_get(a[0], a[1]->s);
+        return r ? v_ref(r) : n > 2 ? v_ref(a[2]) : v_nil();
+    }
     for (int64_t i = 0; i < a[0]->keys->n; i++) {
         V *k = a[0]->keys->L[i];
         P(k->t == T_STR && !strcmp(k->s, a[1]->s),v_ref(a[0]->vals->L[i]))

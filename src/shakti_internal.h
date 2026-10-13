@@ -49,6 +49,16 @@ void print_val(V *v, FILE *fp, int repr_mode);
 void v_serialize(V *v, FILE *fp);
 V *v_deserialize(FILE *fp);
 
+/* A class is a dict of its members whose cls is [name, bases...]; an instance is a dict of its
+   attributes whose cls is its class. v_dict_get falls back from an instance to its class and from
+   a class to its bases. */
+static inline int v_is_class(V *v) { return v && v->t == T_DICT && v->cls && v->cls->t == T_LIST; }
+static inline int v_is_object(V *v) { return v && v->t == T_DICT && v->cls && v->cls->t == T_DICT; }
+int v_instance_of(V *obj, V *cls);
+/* How print and str show an instance: its __str__() run by the evaluator, or NULL for
+   <name object>. eval.c sets it when it makes an instance, so value.c needs nothing from eval.c. */
+extern V *(*v_obj_str)(V *obj);
+
 int is_truthy(V *v);
 double to_float(V *v);
 V *vec_logic(V *a, V *b, int is_and);

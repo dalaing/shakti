@@ -539,7 +539,9 @@ void v_free(V *v) {
         for(int64_t i=0;i<v->n;i++) v_free(v->L[i]);
         free(v->L); break;
     case T_DICT: case T_TABLE:
-        free(v->_ht); v_free(v->keys); v_free(v->vals); break;
+        free(v->_ht); v_free(v->keys); v_free(v->vals);
+        if (v->t == T_DICT && owned && v->cls) v_free(v->cls);
+        break;
     case T_FN:
         if (v->n == -1) free(v->s);
         else {
@@ -628,7 +630,9 @@ V *v_copy(V *v) {
     }
     case T_DICT: {
         V *k=v_copy(v->keys), *vl=v_copy(v->vals);
-        V *r=v_dict(k,vl); v_free(k); v_free(vl); return r;
+        V *r=v_dict(k,vl); v_free(k); v_free(vl);
+        r->cls = v_ref(v->cls);
+        return r;
     }
     case T_DATETIME: return v_datetime(v->j);
     case T_SUBPROCESS: return v_ref(v);
@@ -710,6 +714,7 @@ void v_dict_set(V *d, const char *key, V *val) {
     d->n++; d->keys->n++; d->vals->n++;
     if (d->n > DICT_HT_MIN) dict_ht_rebuild(d);
 }
+static V *dict_get_inherited(V *d, const char *key);
 V *v_dict_get(V *d, const char *key) {
     P(d->t != T_DICT,NULL)
     if (d->_ht) {
@@ -720,12 +725,30 @@ V *v_dict_get(V *d, const char *key) {
                 return d->vals->L[idx];
             slot = (slot + 1) & mask;
         })
-        return NULL;
+        return d->cls ? dict_get_inherited(d, key) : NULL;
     }
     for (int64_t i = 0; i < d->n; i++)
         if (d->keys->L[i]->t == T_STR && strcmp(d->keys->L[i]->s, key) == 0)
             return d->vals->L[i];
+    return d->cls ? dict_get_inherited(d, key) : NULL;
+}
+/* An instance's missing attribute comes from its class; a class's from its bases, in order. */
+static V *dict_get_inherited(V *d, const char *key) {
+    if (d->cls->t == T_DICT) return v_dict_get(d->cls, key);
+    for (int64_t i = 1; i < d->cls->n; i++) {
+        V *r = v_dict_get(d->cls->L[i], key);
+        if (r) return r;
+    }
     return NULL;
+}
+static int class_derives(V *c, V *base) {
+    if (c == base) return 1;
+    for (int64_t i = 1; i < c->cls->n; i++)
+        if (class_derives(c->cls->L[i], base)) return 1;
+    return 0;
+}
+int v_instance_of(V *obj, V *cls) {
+    return v_is_object(obj) && v_is_class(cls) && class_derives(obj->cls, cls);
 }
 void v_serialize(V *v, FILE *fp) {
     if(!v) { fputc(T_NIL, fp); return; }
@@ -986,6 +1009,18 @@ static void table_cell_buf(V *col, int64_t r, char *buf, size_t cap) {
         v_free(rw);
     }
 }
+V *(*v_obj_str)(V *obj);
+/* A class prints as <class name>; an instance through its __str__ (print, str), else as
+   <name object>. */
+static void print_object(V *v, FILE *fp, int repr_mode) {
+    if (v_is_class(v)) { fprintf(fp, "<class %s>", v->cls->L[0]->s); return; }
+    if (!repr_mode) {
+        V *s = v_obj_str ? v_obj_str(v) : NULL;
+        if (s && s->t == T_STR) { fputs(s->s, fp); v_free(s); return; }
+        v_free(s);
+    }
+    fprintf(fp, "<%s object>", v->cls->cls->L[0]->s);
+}
 static void print_val_depth(V *v, FILE *fp, int repr_mode, int depth) {
     if (depth >= SHAKTI_PRINT_MAX_DEPTH) { fprintf(fp, "..."); return; }
     if(!v) { fprintf(fp, "None"); return; }
@@ -1086,6 +1121,7 @@ static void print_val_depth(V *v, FILE *fp, int repr_mode, int depth) {
         break;
     }
     case T_DICT:
+        if (v->cls) { print_object(v, fp, repr_mode); break; }
         fprintf(fp, "{");
         for(int64_t i=0;i<v->n;i++) {
             if(i) fprintf(fp,", ");

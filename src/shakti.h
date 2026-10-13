@@ -100,7 +100,7 @@ enum {
  *   - T_SUBPROCESS uses j (PTY fd), n (pid, then 0/-1 after wait), bits (exit/signal).
  *   - T_FN uses j (body AST index) and params/defaults/closure together.
  *     Builtin wrappers (n == -1) store the name in s instead of params.
- *   - bits, owner_kind, map_reg apply across numeric/buffer types.
+ *   - bits, owner_kind, map_reg apply across numeric/buffer types; a T_DICT uses cls instead.
  *   - J/F/B stay distinct so a vec may hold a wide pointer and a packed B.
  */
 struct V {
@@ -113,7 +113,10 @@ struct V {
         int64_t j;        /* bool/int/char scalar; date/time; T_INPUT mode; T_FN body idx; T_SUBPROCESS fd */
         uint32_t _ht_cap; /* vec capacity / matrix cols / list cap / dict hashtable cap */
     };
-    void *map_reg;    /* IefsMapRegion* when V_OWNER_MAP_ALIAS */
+    union {
+        void *map_reg;    /* IefsMapRegion* when V_OWNER_MAP_ALIAS */
+        V *cls;           /* T_DICT: [name, bases...] for a class, the class for an instance, else NULL */
+    };
     union {
         double f;                                         /* T_FLOAT */
         char *s;                                          /* T_STR / T_ERR / T_INPUT prompt; T_FN builtin name */

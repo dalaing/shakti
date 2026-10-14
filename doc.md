@@ -635,6 +635,13 @@ j : t join u on id
 
 `by col1, col2` groups and sorts ascending. There is no separate `group by` / `order by` clause.
 
+A `select`, `update` or `delete` ends at the end of its line (or at a `;`), as any statement does,
+at top level and inside a block alike, so the next line is a statement of its own, whatever it starts
+with: a line `[10, 20]` or `-x` after a query is not part of it, and a line `.a` or `union u` is a
+parse error, as after `r : t`. To write a query over several lines, put it in parentheses:
+`r : (select amount by dept` then `from t where amount > 15)` on the next line. A `union` or `outer`
+after a query goes on the line the query ends on: `r : (select from t` then `where a > 1) union u`.
+
 See also [syntax and builtins](#syntax-and-builtins) for tables, `load("file.csv")`, and matrix types.
 
 ---

@@ -751,7 +751,6 @@ static Node *parse_query(Lexer *l) {
     node_add(n, cols);
     node_add(n, by);
     node_add(n, where);
-    W(lex_peek(l).type == T_NEWLINE_ || lex_peek(l).type == T_SEMI_,lex_next(l))
     return n;
 }
 static Node *parse_create_table(Lexer *l) {

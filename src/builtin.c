@@ -1530,15 +1530,23 @@ static V *bi_enumerate(V**a,in){
     }
     return r;
 }
+/* Item i of what map and filter walk; NULL once the function they call has popped
+ * the list below i + 1 items. */
+static V *iter_item(V *iter, int64_t i){
+    if(iter->t==T_LIST)return i<iter->n?v_ref(iter->L[i]):NULL;
+    if(iter->t==T_IVEC)return v_int(iter->J[i]);
+    if(iter->t==T_FVEC)return v_float(iter->F[i]);
+    if(iter->t==T_STR){char b[2]={iter->s[i],0};return v_str(b);}
+    return v_nil();
+}
 static V *bi_map(V**a,in,Env*e){
     P(n<2||a[0]->t!=T_FN,v_err("map(fn,iter)"))
     V*fn=a[0],*iter=a[1];int64_t cnt=iter->t==T_STR?(int64_t)strlen(iter->s):iter->n;
     V*r=v_list(cnt);
     if(fn->n==-1) {
         for(int64_t i=0;i<cnt;++i){
-            V*item;if(iter->t==T_IVEC)item=v_int(iter->J[i]);else if(iter->t==T_FVEC)item=v_float(iter->F[i]);
-            else if(iter->t==T_LIST)item=v_ref(iter->L[i]);else if(iter->t==T_STR){char b[2]={iter->s[i],0};item=v_str(b);}
-            else item=v_nil();
+            V*item=iter_item(iter,i);
+            if(!item){v_free(r);return v_err("map: list changed size during iteration");}
             V*rv=builtin_call(fn->s,&item,1,NULL,NULL,0,e);
             v_free(item);
             if(g_returning){g_returning=0;v_free(rv);rv=g_retval;g_retval=NULL;}
@@ -1546,9 +1554,8 @@ static V *bi_map(V**a,in,Env*e){
         }
     } else {
         for(int64_t i=0;i<cnt;i++){
-            V*item;if(iter->t==T_IVEC)item=v_int(iter->J[i]);else if(iter->t==T_FVEC)item=v_float(iter->F[i]);
-            else if(iter->t==T_LIST)item=v_ref(iter->L[i]);else if(iter->t==T_STR){char b[2]={iter->s[i],0};item=v_str(b);}
-            else item=v_nil();
+            V*item=iter_item(iter,i);
+            if(!item){v_free(r);return v_err("map: list changed size during iteration");}
             Env*ce=env_new(fn->closure);if(fn->params->n>0)env_set(ce,fn->params->L[0]->s,item);v_free(item);
             if(fn->j<0||fn->j>=fn_ast_n){env_free(ce);v_free(r);return v_err("map: bad function");}
             V*rv=eval_fn(fn_ast[(int)fn->j],ce);if(g_returning){g_returning=0;v_free(rv);rv=g_retval;g_retval=NULL;}
@@ -1564,9 +1571,8 @@ static V *bi_filter(V**a,in,Env*e){
     if(!tmp)return v_err("filter: out of memory");
     if(fn->n==-1) {
         for(int64_t i=0;i<cnt;++i){
-            V*item;if(iter->t==T_IVEC)item=v_int(iter->J[i]);else if(iter->t==T_FVEC)item=v_float(iter->F[i]);
-            else if(iter->t==T_LIST)item=v_ref(iter->L[i]);else if(iter->t==T_STR){char b[2]={iter->s[i],0};item=v_str(b);}
-            else item=v_nil();
+            V*item=iter_item(iter,i);
+            if(!item){for(int64_t j=0;j<out;j++)v_free(tmp[j]);free(tmp);return v_err("filter: list changed size during iteration");}
             V*rv=builtin_call(fn->s,&item,1,NULL,NULL,0,e);
             if(g_returning){g_returning=0;v_free(rv);rv=g_retval;g_retval=NULL;}
             int keep=rv&&((rv->t==T_BOOL&&rv->j)||(rv->t==T_INT&&rv->j)||(rv->t!=T_NIL&&rv->t!=T_BOOL&&rv->t!=T_INT));
@@ -1575,9 +1581,8 @@ static V *bi_filter(V**a,in,Env*e){
         }
     } else {
         for(int64_t i=0;i<cnt;i++){
-            V*item;if(iter->t==T_IVEC)item=v_int(iter->J[i]);else if(iter->t==T_FVEC)item=v_float(iter->F[i]);
-            else if(iter->t==T_LIST)item=v_ref(iter->L[i]);else if(iter->t==T_STR){char b[2]={iter->s[i],0};item=v_str(b);}
-            else item=v_nil();
+            V*item=iter_item(iter,i);
+            if(!item){for(int64_t j=0;j<out;j++)v_free(tmp[j]);free(tmp);return v_err("filter: list changed size during iteration");}
             Env*ce=env_new(fn->closure);if(fn->params->n>0)env_set(ce,fn->params->L[0]->s,item);
             if(fn->j<0||fn->j>=fn_ast_n){v_free(item);env_free(ce);free(tmp);return v_err("filter: bad function");}
             V*rv=eval_fn(fn_ast[(int)fn->j],ce);if(g_returning){g_returning=0;v_free(rv);rv=g_retval;g_retval=NULL;}

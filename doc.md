@@ -301,6 +301,9 @@ range(2) add@ range(3)   # length mismatch
 a @ b                    # error unless a is callable
 ```
 
+`map`, `filter` and each stop with an error (`map: list changed size during iteration`) if the
+function they call pops the list they are walking below the item they are at.
+
 Leading `@` decorates. `mmul(a, b)` multiplies matrices.
 
 ## Methods

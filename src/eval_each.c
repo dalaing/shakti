@@ -160,6 +160,14 @@ static void each_free_items(V **items, int64_t n) {
     for (int64_t i = 0; i < n; i++) if (items[i]) v_free(items[i]);
     free(items);
 }
+/* A list the called function has popped below i + 1 items: each stops with an error. */
+static int each_shrunk(V *v, int64_t i) {
+    return v->t == T_LIST && i >= v->n;
+}
+static V *each_shrunk_err(V **items, int64_t i) {
+    each_free_items(items, i);
+    return v_err("each: list changed size during iteration");
+}
 static int each_dict_key_eq(V *a, V *b) {
     V *c = vec_cmp(a, b, OP_EQ);
     int ok = c && c->t == T_BOOL && c->j;
@@ -195,6 +203,7 @@ static V *each_unary(V *fn, V *xs, Env *e) {
         V **items = calloc((size_t)n, sizeof(V*));
         if (!items) return v_err("out of memory");
         for (int64_t i = 0; i < n; i++) {
+            if (each_shrunk(xs, i)) return each_shrunk_err(items, i);
             V *el = each_get_seq(xs, i);
             if (el->t == T_ERR) { each_free_items(items, i); return el; }
             V *r = each_invoke(fn, (V*[]){el}, 1, e);
@@ -302,6 +311,7 @@ static V *each_dyadic(V *fn, V *xs, V *ys, Env *e) {
             V **items = calloc((size_t)n, sizeof(V*));
             if (!items) return v_err("out of memory");
             for (int64_t i = 0; i < n; i++) {
+                if (each_shrunk(xs, i)) return each_shrunk_err(items, i);
                 V *el = each_get_seq(xs, i);
                 V *rv = each_invoke(fn, (V*[]){el, ys}, 2, e);
                 v_free(el);
@@ -386,6 +396,7 @@ static V *each_dyadic(V *fn, V *xs, V *ys, Env *e) {
             V **items = calloc((size_t)n, sizeof(V*));
             if (!items) return v_err("out of memory");
             for (int64_t i = 0; i < n; i++) {
+                if (each_shrunk(ys, i)) return each_shrunk_err(items, i);
                 V *el = each_get_seq(ys, i);
                 V *rv = each_invoke(fn, (V*[]){xs, el}, 2, e);
                 v_free(el);
@@ -470,6 +481,7 @@ static V *each_dyadic(V *fn, V *xs, V *ys, Env *e) {
         V **items = calloc((size_t)nx, sizeof(V*));
         if (!items) return v_err("out of memory");
         for (int64_t i = 0; i < nx; i++) {
+            if (each_shrunk(xs, i) || each_shrunk(ys, i)) return each_shrunk_err(items, i);
             V *a = each_get_seq(xs, i);
             V *b = each_get_seq(ys, i);
             V *rv = each_invoke(fn, (V*[]){a, b}, 2, e);

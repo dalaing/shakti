@@ -317,6 +317,16 @@ Leading `@` decorates. `mmul(a, b)` multiplies matrices.
 
 `len(x)` counts items in a list, vector, or string, and rows in a matrix.
 
+A list literal promotes: items whose kinds join (ints, ints with floats, bools, chars) make a
+vector (`[1, 2]` is a `list[int]`, `[1, 2.5]` a `list[float]`), vectors of one length a matrix.
+A slice of a `list` is promoted as a literal of its items would be: `[1, "a"][0:1]` is a
+`list[int]`, as `[1]` is, so `[1, "a"][0:1] + 1` is `[2]`; `[1, "a"][1:2]` is a `list`, as
+`["a"]` is. A slice that becomes a vector can't be appended to or popped, even a slice of a list
+built with `append`: after `L: []`, `L.append(1)` and `L.append(2)`, `y: L[:]` is a `list[int]`
+and `y.append(3)` is an error value; copy with `list()` (`y: list(L)`) to keep a list. A slice
+that becomes a matrix is a new matrix and doesn't share its rows with the list it came from.
+`head`, `tail`, `sublist` and `drop` of a `list` still give a `list`, whatever it holds.
+
 | Call | Meaning |
 |------|---------|
 | `sublist(n, xs)` | First `n` items. A negative `n` takes from the end. |

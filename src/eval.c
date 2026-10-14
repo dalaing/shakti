@@ -147,7 +147,7 @@ static V *eval_slice(V *obj, V *start_v, V *stop_v, V *step_v) {
             if (slice_at(start, k, step, len, &i)) { v_free(r); return v_err("slice step overflow"); }
             r->L[k] = v_ref(obj->L[i]);
         }
-        return r;
+        return v_promote(r);  /* as a literal of the items would be */
     }
     if(is_mat_t(obj->t)) {
         int64_t cols = mat_cols(obj);
@@ -889,45 +889,17 @@ V *eval(Node *n, Env *e) {
     case N_LIST: {
         int nch = n->nch;
         V **elems = calloc(nch?nch:1, sizeof(V*));
-        int all_int=1, all_u8=1, all_num=1, all_bool=1;
         for(int i=0;i<nch;i++) {
             elems[i] = eval(n->ch[i], e);
             if(g_error) { for(int j=0;j<=i;j++) v_free(elems[j]); free(elems); return v_nil(); }
-            if(elems[i]->t != T_INT && elems[i]->t != T_CHAR) all_int = 0;
-            if(elems[i]->t != T_CHAR) all_u8 = 0;
-            if(elems[i]->t != T_INT && elems[i]->t != T_FLOAT && elems[i]->t != T_CHAR) all_num = 0;
-            if(elems[i]->t != T_BOOL) all_bool = 0;
         }
-        if(nch > 0 && all_u8) {
-            V *r = v_cvec(nch);
-            i(nch,{r->B[i]=(unsigned char)elems[i]->j; v_free(elems[i]);})
-            free(elems); return r;
+        V *r = v_promote_items(elems, nch);
+        if(r) {
+            for(int i=0;i<nch;i++) v_free(elems[i]);
+        } else {
+            r = v_list(nch);
+            i(nch,r->L[i] = elems[i])
         }
-        if(nch > 0 && all_int) {
-            V *r = v_ivec(nch);
-            i(nch,{r->J[i]=elems[i]->j; v_free(elems[i]);})
-            free(elems); return r;
-        }
-        if(nch > 0 && all_num) {
-            V *r = v_fvec(nch);
-            i(nch,{r->F[i]=to_float(elems[i]); v_free(elems[i]);})
-            free(elems); return r;
-        }
-        if(nch > 0 && all_bool) {
-            V *r = v_bvec(nch);
-            i(nch,{r->B[i]=elems[i]->j?1:0; v_free(elems[i]);})
-            free(elems); return r;
-        }
-        {
-            V *mat = try_promote_matrix(elems, nch);
-            if (mat) {
-                for (int i = 0; i < nch; i++) v_free(elems[i]);
-                free(elems);
-                return mat;
-            }
-        }
-        V *r = v_list(nch);
-        i(nch,r->L[i] = elems[i])
         free(elems);
         return r;
     }

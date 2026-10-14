@@ -1,6 +1,7 @@
 /* shakti/src/value.c — V constructors, copy/free, print, serialize */
 #include "shakti_internal.h"
 #include "mat_simd.h"
+#include <limits.h>
 #ifdef SHAKTI_HAVE_IEFS
 #include "iefs_format.h"
 #include "iefs_io.h"
@@ -234,6 +235,14 @@ V *v_mat_row(V *m, int64_t r) {
     memcpy(rv->B, m->B + mat_idx(m, r, 0), (size_t)cols);
     return rv;
 }
+double to_float(V *v) {
+    P(!v,0)
+    P(v->t==T_INT,(double)v->j)
+    P(v->t==T_CHAR,(double)v->j)
+    P(v->t==T_FLOAT,v->f)
+    P(v->t==T_BOOL,(double)v->j)
+    return 0;
+}
 V *try_promote_matrix(V **elems, int nch) {
     if (nch <= 0) return NULL;
     int64_t cols = -1;
@@ -241,6 +250,7 @@ V *try_promote_matrix(V **elems, int nch) {
     for (int i = 0; i < nch; i++) {
         V *row = elems[i];
         int64_t row_len = 0;
+        if (!row) return NULL;
         if (row->t == T_IVEC) {
             row_len = row->n; all_u8 = 0; all_bool = 0;
         } else if (row->t == T_CVEC) {
@@ -261,6 +271,7 @@ V *try_promote_matrix(V **elems, int nch) {
         } else return NULL;
         if (cols < 0) cols = row_len;
         else if (cols != row_len) return NULL;
+        if (!(all_int || all_u8 || all_num || all_bool)) return NULL;
     }
     if (all_u8) {
         V *r = v_cmat(nch, cols);
@@ -305,6 +316,47 @@ V *try_promote_matrix(V **elems, int nch) {
         return r;
     }
     return NULL;
+}
+V *v_promote_items(V **items, int64_t n) {
+    int all_int = 1, all_u8 = 1, all_num = 1, all_bool = 1;
+    if (n <= 0 || !items[0]) return NULL;
+    if (is_vec_t(items[0]->t) || items[0]->t == T_LIST)
+        return n > INT_MAX ? NULL : try_promote_matrix(items, (int)n);
+    for (int64_t i = 0; i < n; i++) {
+        V *x = items[i];
+        if (!x) return NULL;
+        if (x->t != T_INT && x->t != T_CHAR) all_int = 0;
+        if (x->t != T_CHAR) all_u8 = 0;
+        if (x->t != T_INT && x->t != T_FLOAT && x->t != T_CHAR) all_num = 0;
+        if (x->t != T_BOOL) all_bool = 0;
+        if (!(all_int || all_u8 || all_num || all_bool)) return NULL;
+    }
+    if (all_u8) {
+        V *r = v_cvec(n);
+        for (int64_t i = 0; i < n; i++) r->B[i] = (unsigned char)items[i]->j;
+        return r;
+    }
+    if (all_int) {
+        V *r = v_ivec(n);
+        for (int64_t i = 0; i < n; i++) r->J[i] = items[i]->j;
+        return r;
+    }
+    if (all_num) {
+        V *r = v_fvec(n);
+        for (int64_t i = 0; i < n; i++) r->F[i] = to_float(items[i]);
+        return r;
+    }
+    V *r = v_bvec(n);
+    for (int64_t i = 0; i < n; i++) r->B[i] = items[i]->j ? 1 : 0;
+    return r;
+}
+V *v_promote(V *v) {
+    V *r;
+    if (!v || v->t != T_LIST) return v;
+    r = v_promote_items(v->L, v->n);
+    if (!r) return v;
+    v_free(v);
+    return r;
 }
 V *mat_matmul(V *a, V *b) {
     P(!is_mat_t(a->t) || !is_mat_t(b->t), v_err("mmul requires numeric matrices"))

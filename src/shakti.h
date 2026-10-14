@@ -358,6 +358,12 @@ void v_list_append(V *v, V *item);
 /* If *p is a shared list, replace it with a shallow clone and drop our ref. */
 void v_list_unshare(V **p);
 void v_list_append_own(V *v, V *item);
+/* The vector or matrix that n items promote to, as a list literal of them promotes:
+ * atoms whose kinds join make a vector (chars among ints are ints, ints among floats
+ * floats), vectors of one length a matrix. NULL when they stay a list. */
+V *v_promote_items(V **items, int64_t n);
+/* Take a list; return it, or the vector or matrix its items promote to. */
+V *v_promote(V *v);
 V *v_dict(V *keys, V *vals);
 V *v_dict_empty(void);
 V *v_dict_own(V *keys, V *vals);

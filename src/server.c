@@ -151,13 +151,7 @@ static V *server_invoke_fn(V *fn, V **args, int nargs, Env *e) {
     if (fn->n == -1)
         return builtin_call(fn->s, args, nargs, NULL, NULL, 0, e);
     Env *call_env = env_new(fn->closure);
-    V *params = fn->params;
-    for (int i = 0; i < params->n; i++) {
-        if (i < nargs)
-            env_set(call_env, params->L[i]->s, args[i]);
-        else if (fn->defaults && i < fn->defaults->n && fn->defaults->L[i])
-            env_set(call_env, params->L[i]->s, fn->defaults->L[i]);
-    }
+    fn_bind_args(call_env, fn->params, fn->defaults, args, nargs, NULL, NULL, 0);
     Node *body = fn_ast[(int)fn->j];
     V *result = eval_fn(body, call_env);
     if (g_returning) {

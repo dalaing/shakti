@@ -536,6 +536,45 @@ V *eval_fn(Node *body, Env *e) {
     return r;
 }
 
+/* Evaluate a call's arguments, in source order: positional into args, `name: value` into
+   kwnames/kwvals (each with room for every keyword argument; with positional_names, for every
+   argument, as a bare name argument is then passed as `name: name`). */
+static void eval_call_args(Node *n, Env *e, int positional_names, V **args, int *nargsp,
+                           V **kwnames, V **kwvals, int *nkwp) {
+    int nargs = 0, nkw = 0;
+    for(int i=1; i<n->nch; i++) {
+        if(n->ch[i]->type == N_KWARG) {
+            kwnames[nkw] = v_str(n->ch[i]->sval);
+            kwvals[nkw] = eval(n->ch[i]->ch[0], e);
+            nkw++;
+        } else if (positional_names) {
+            kwnames[nkw] = v_str(n->ch[i]->sval);
+            kwvals[nkw] = eval(n->ch[i], e);
+            nkw++;
+        } else {
+            args[nargs++] = eval(n->ch[i], e);
+        }
+    }
+    *nargsp = nargs; *nkwp = nkw;
+}
+
+/* Bind a call's arguments to a function's parameters in ce. Positional arguments fill the
+   parameters in order, defaults the parameters after them; then each `name: value`. A parameter
+   with no argument and no default (NULL in defaults) is left unbound. */
+void fn_bind_args(Env *ce, V *params, V *defaults, V **args, int nargs, V **kwn, V **kwv, int nkw) {
+    int k = 0;
+    for(int i=0; i<params->n; i++) {
+        const char *p = params->L[i]->s;
+        if(k < nargs) {
+            env_set(ce, p, args[k++]);
+        } else if(defaults && i < defaults->n && defaults->L[i]) {
+            env_set(ce, p, defaults->L[i]);
+        }
+    }
+    for(int i=0;i<nkw;i++)
+        env_set(ce, kwn[i]->s, kwv[i]);
+}
+
 /* dict and ktable, called with only bare names (dict(a, b)), take them as `a: a, b: b`, called by
    their own name or through a name bound to them. */
 static int names_dict_builtin(V *fn) {
@@ -558,6 +597,29 @@ static V *call_builtin_value(V *fn, Node *n, V **args, int nargs, V **kwnames, V
                              Env *e) {
     if (cow_first_arg(e, fn->s, n, args, nargs) < 0) return v_err("shared list");
     return builtin_call(fn->s, args, nargs, kwnames, kwvals, nkw, e);
+}
+
+/* Run a function value on the evaluated arguments of call n: a builtin through
+   call_builtin_value; a user function with its arguments bound by fn_bind_args. */
+static V *call_fn(V *fn, Node *n, V **args, int nargs, V **kwnames, V **kwvals, int nkw, Env *e) {
+    if (fn->n == -1)
+        return call_builtin_value(fn, n, args, nargs, kwnames, kwvals, nkw, e);
+    if (fn->j < 0 || fn->j >= fn_ast_n || !fn_ast[(int)fn->j])
+        return v_err("call: bad function");
+    Env *call_env = env_acquire(fn->closure);
+    fn_bind_args(call_env, fn->params, fn->defaults, args, nargs, kwnames, kwvals, nkw);
+    Node *body = fn_ast[(int)fn->j];
+    int npush = push_list_vals(args, nargs) + push_list_vals(kwvals, nkw);
+    V *result = eval_fn(body, call_env);
+    pop_list_vals(npush);
+    if(g_returning) {
+        g_returning = 0;
+        v_free(result);
+        result = g_retval ? g_retval : v_nil();
+        g_retval = NULL;
+    }
+    env_release(call_env);
+    return result;
 }
 
 V *eval(Node *n, Env *e) {
@@ -1514,73 +1576,32 @@ V *eval(Node *n, Env *e) {
             const char *method = fn_node->sval;
             int nargs_total = n->nch - 1;
             V **args = calloc(nargs_total+1, sizeof(V*));
-            int nargs = 0;
-            for(int i=1; i<n->nch; i++) {
-                if(n->ch[i]->type != N_KWARG)
-                    args[nargs++] = eval(n->ch[i], e);
+            int nkwarg = 0;
+            for(int i=1; i<n->nch; i++) nkwarg += n->ch[i]->type == N_KWARG;
+            V **kwnames = NULL, **kwvals = NULL;
+            int nargs = 0, nkw = 0;
+            if(!nkwarg) {   /* most method calls: positional arguments only, and no keyword arrays */
+                for(int i=1; i<n->nch; i++) args[nargs++] = eval(n->ch[i], e);
+            } else {
+                kwnames = calloc(nkwarg, sizeof(V*));
+                kwvals = calloc(nkwarg, sizeof(V*));
+                eval_call_args(n, e, 0, args, &nargs, kwnames, kwvals, &nkw);
             }
             V *attr = NULL;
             if(obj->t == T_DICT) {
                 attr = v_dict_get(obj, method);
             }
-            if(attr && attr->t == T_FN && attr->n == -1) {
-                /* a builtin held in a dict (or a module): call it as the builtin */
-                V **kwnames = calloc(nargs_total+1, sizeof(V*));
-                V **kwvals = calloc(nargs_total+1, sizeof(V*));
-                int nkw = 0;
-                for(int i=1; i<n->nch; i++) {
-                    if(n->ch[i]->type == N_KWARG) {
-                        kwnames[nkw] = v_str(n->ch[i]->sval);
-                        kwvals[nkw++] = eval(n->ch[i]->ch[0], e);
-                    }
-                }
-                V *r = call_builtin_value(attr, n, args, nargs, kwnames, kwvals, nkw, e);
+            if(attr && attr->t == T_FN) {
+                V *result = call_fn(attr, n, args, nargs, kwnames, kwvals, nkw, e);
                 v_free(obj);
                 for(int i=0;i<nargs;i++) v_free(args[i]);
                 for(int i=0;i<nkw;i++) { v_free(kwnames[i]); v_free(kwvals[i]); }
                 free(args); free(kwnames); free(kwvals);
-                return r;
-            } else if(attr && attr->t == T_FN) {
-                Env *call_env = env_new(attr->closure);
-                V *params = attr->params;
-                for(int i=0; i<params->n; i++) {
-                    if(i < nargs) {
-                        env_set(call_env, params->L[i]->s, args[i]);
-                    } else if(attr->defaults && i < attr->defaults->n && attr->defaults->L[i]) {
-                        env_set(call_env, params->L[i]->s, attr->defaults->L[i]);
-                    }
-                }
-                int npush = 0;
-                for(int i=1; i<n->nch; i++) {
-                    if(n->ch[i]->type == N_KWARG) {
-                        V *kv = eval(n->ch[i]->ch[0], e);
-                        env_set(call_env, n->ch[i]->sval, kv);
-                        npush += push_list_vals(&kv, 1);
-                        v_free(kv);
-                    }
-                }
-                if (attr->j < 0 || attr->j >= fn_ast_n || !fn_ast[(int)attr->j]) {
-                    pop_list_vals(npush);
-                    env_free(call_env);
-                    v_free(obj);
-                    for (int i = 0; i < nargs; i++) v_free(args[i]);
-                    free(args);
-                    return v_err("call: bad function");
-                }
-                Node *body = fn_ast[(int)attr->j];
-                npush += push_list_vals(args, nargs);
-                V *result = eval_fn(body, call_env);
-                pop_list_vals(npush);
-                if(g_returning) {
-                    g_returning = 0; v_free(result);
-                    result = g_retval ? g_retval : v_nil();
-                    g_retval = NULL;
-                }
-                env_free(call_env);
-                v_free(obj);
-                for(int i=0;i<nargs;i++) v_free(args[i]);
-                free(args);
                 return result;
+            }
+            if(kwnames) {
+                for(int i=0;i<nkw;i++) { v_free(kwnames[i]); v_free(kwvals[i]); }
+                free(kwnames); free(kwvals);
             }
             if(obj->t == T_SUBPROCESS) {
                 V *r;
@@ -1623,19 +1644,7 @@ V *eval(Node *n, Env *e) {
             if (positional_names && strcmp(fn_node->sval, "dict") && strcmp(fn_node->sval, "ktable"))
                 positional_names = names_dict_builtin(env_get(e, fn_node->sval)) && !is_builtin(fn_node->sval);
         }
-        for(int i=1; i<n->nch; i++) {
-            if(n->ch[i]->type == N_KWARG) {
-                kwnames[nkw] = v_str(n->ch[i]->sval);
-                kwvals[nkw] = eval(n->ch[i]->ch[0], e);
-                nkw++;
-            } else if (positional_names) {
-                kwnames[nkw] = v_str(n->ch[i]->sval);
-                kwvals[nkw] = eval(n->ch[i], e);
-                nkw++;
-            } else {
-                args[nargs++] = eval(n->ch[i], e);
-            }
-        }
+        eval_call_args(n, e, positional_names, args, &nargs, kwnames, kwvals, &nkw);
         if(fn_node->type == N_NAME && is_builtin(fn_node->sval)) {
             if (cow_first_arg(e, fn_node->sval, n, args, nargs) < 0) {
                 for(int i=0;i<nargs;i++) v_free(args[i]);
@@ -1655,15 +1664,6 @@ V *eval(Node *n, Env *e) {
             if(fn) fn = v_ref(fn);
         } else {
             fn = eval(fn_node, e);
-        }
-        if(fn && fn->t == T_FN && fn->n == -1) {
-            /* a builtin held in a variable (w: len): call it as the builtin */
-            V *r = call_builtin_value(fn, n, args, nargs, kwnames, kwvals, nkw, e);
-            v_free(fn);
-            for(int i=0;i<nargs;i++) v_free(args[i]);
-            for(int i=0;i<nkw;i++) { v_free(kwnames[i]); v_free(kwvals[i]); }
-            free(args); free(kwnames); free(kwvals);
-            return r;
         }
         if (fn && fn->t == T_SUBPROCESS) {
             V *result;
@@ -1688,28 +1688,7 @@ V *eval(Node *n, Env *e) {
             free(args); free(kwnames); free(kwvals);
             return v_errf("'%s' is not callable", fn_node->sval ? fn_node->sval : "?");
         }
-        Env *call_env = env_acquire(fn->closure);
-        V *params = fn->params;
-        for(int i=0; i<params->n; i++) {
-            if(i < nargs) {
-                env_set(call_env, params->L[i]->s, args[i]);
-            } else if(fn->defaults && i < fn->defaults->n && fn->defaults->L[i]) {
-                env_set(call_env, params->L[i]->s, fn->defaults->L[i]);
-            }
-        }
-        for(int i=0;i<nkw;i++)
-            env_set(call_env, kwnames[i]->s, kwvals[i]);
-        Node *body = fn_ast[(int)fn->j];
-        int npush = push_list_vals(args, nargs) + push_list_vals(kwvals, nkw);
-        V *result = eval_fn(body, call_env);
-        pop_list_vals(npush);
-        if(g_returning) {
-            g_returning = 0;
-            v_free(result);
-            result = g_retval ? g_retval : v_nil();
-            g_retval = NULL;
-        }
-        env_release(call_env);
+        V *result = call_fn(fn, n, args, nargs, kwnames, kwvals, nkw, e);
         v_free(fn);
         for(int i=0;i<nargs;i++) v_free(args[i]);
         for(int i=0;i<nkw;i++) { v_free(kwnames[i]); v_free(kwvals[i]); }

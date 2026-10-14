@@ -1681,6 +1681,33 @@ static int iefs_want_col(V *colnames, const char *name) {
 
 static V *iefs_table_select_cols(V *tbl, V *colnames);
 
+static int cmp_name_ptr(const void *a, const void *b) {
+    return strcmp(*(const char *const *)a, *(const char *const *)b);
+}
+
+/* A dict's keys are its extents' names: each must be there, and only once
+ * (the writer always names them; a file that doesn't is damaged or made by
+ * hand). Returns NULL when they are, else the error. */
+static V *iefs_v3_dict_keys_check(V **keys, uint32_t n) {
+    if (n == 0) return NULL;
+    const char **s = malloc((size_t)n * sizeof *s);
+    if (!s) return v_err("iefs: out of memory");
+    for (uint32_t i = 0; i < n; i++) {
+        if (!keys[i]) { free(s); return v_err("iefs: missing key in dict"); }
+        s[i] = keys[i]->s ? keys[i]->s : "";
+    }
+    qsort(s, n, sizeof *s, cmp_name_ptr);
+    for (uint32_t i = 1; i < n; i++) {
+        if (strcmp(s[i - 1], s[i]) == 0) {
+            V *e = v_errf("iefs: duplicate key '%s' in dict", s[i]);
+            free(s);
+            return e;
+        }
+    }
+    free(s);
+    return NULL;
+}
+
 static V *iefs_decode_v3(const unsigned char *buf, size_t len, IefsMapRegion *reg, int verify_crc,
                          V *colnames, uint64_t max_plain) {
     uint64_t payload_len = get_u64(buf + 8);
@@ -1856,6 +1883,15 @@ static V *iefs_decode_v3(const unsigned char *buf, size_t len, IefsMapRegion *re
         }
         }
     }
+    int is_dict = (get_u16(buf + 6) & IEFS_FLAG_V3_DICT) != 0;
+    if (is_dict) {
+        V *bad = iefs_v3_dict_keys_check(keys, n_keep);
+        if (bad) {
+            for (uint32_t j=0;j<n_keep;j++){v_free(cols[j]); if(keys[j]) v_free(keys[j]);}
+            free(cols); free(keys);
+            return bad;
+        }
+    }
     V *out;
     if (n_keep == 1 && !named) {
         out = cols[0];
@@ -1875,7 +1911,7 @@ static V *iefs_decode_v3(const unsigned char *buf, size_t len, IefsMapRegion *re
         vlist->L[i] = cols[i];
     }
     free(cols); free(keys);
-    out = (get_u16(buf + 6) & IEFS_FLAG_V3_DICT) ? v_dict_own(klist, vlist) : v_table_own(klist, vlist);
+    out = is_dict ? v_dict_own(klist, vlist) : v_table_own(klist, vlist);
     return out;
 }
 

@@ -327,6 +327,17 @@ and `y.append(3)` is an error value; copy with `list()` (`y: list(L)`) to keep a
 that becomes a matrix is a new matrix and doesn't share its rows with the list it came from.
 `head`, `tail`, `sublist` and `drop` of a `list` still give a `list`, whatever it holds.
 
+`json_loads` and `json_load` promote an array whose items are all of one kind: all integers
+make a `list[int]` (`json_loads("[1, 2]") + 1` is `[2, 3]`), all floats a `list[float]`, all
+booleans a `list[bool]`, and arrays so promoted of one kind and length a matrix
+(`json_loads("[[1, 2], [3, 4]]")` is a `matrix[int]`). An array that mixes kinds stays a `list`,
+even integers with floats (`json_loads("[1, 2.5]")` is a `list`, where the literal `[1, 2.5]` is
+a `list[float]`), so no integer is made a float; so does an array of strings, as the literal
+does. REST bodies read as JSON and JSON-RPC requests to the server are read the same way. An
+array that becomes a vector can't be appended to or popped: after
+`d: json_loads("{\"ids\": [1, 2]}")`, `d["ids"].append(3)` is an error value; copy it with
+`list()` (`ids: list(d["ids"])`) to keep a list.
+
 | Call | Meaning |
 |------|---------|
 | `sublist(n, xs)` | First `n` items. A negative `n` takes from the end. |

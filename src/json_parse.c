@@ -121,6 +121,17 @@ static V*parse_number(const char*s,const char**end_out){
   return v_float(f);}
  *end_out=e;
  return v_int((int64_t)j);}
+/* An array whose items are all of one kind (all ints, all floats, all bools, or arrays
+ * so promoted that are of one kind and length) is promoted as a list literal of them
+ * is: a list[int], list[float], list[bool] or matrix. Any other array stays a list
+ * (one of strings too, as the literal does), so no integer is made a float. */
+static V*promote_one_kind(V*r){
+ P(r->n==0||!r->L[0],r)
+ int t=r->L[0]->t;int64_t w=r->L[0]->n;
+ P(t!=T_INT&&t!=T_FLOAT&&t!=T_BOOL&&t!=T_IVEC&&t!=T_FVEC&&t!=T_BVEC,r)
+ for(int64_t i=1;i<r->n;i++){V*x=r->L[i];
+  if(!x||x->t!=t||(is_vec_t(t)&&x->n!=w))return r;}
+ return v_promote(r);}
 static V*parse_array(const char*s,const char**end_out,int depth){
  P(depth>=SHAKTI_JSON_MAX_DEPTH,v_err("json: nesting too deep"))
  P(*s!='[',v_err("json: expected ["))
@@ -136,7 +147,7 @@ static V*parse_array(const char*s,const char**end_out,int depth){
   v_free(item);
   if(++count>SHAKTI_JSON_MAX_ELEMS){v_free(r);return v_err("json: too many array elements");}
   s=skip_ws(e);
-  if(*s==']'){*end_out=s+1;return r;}
+  if(*s==']'){*end_out=s+1;return promote_one_kind(r);}
   if(*s!=','){v_free(r);return v_err("json: expected , or ]");}s=skip_ws(s+1);}}
 static V*parse_object(const char*s,const char**end_out,int depth){
  P(depth>=SHAKTI_JSON_MAX_DEPTH,v_err("json: nesting too deep"))

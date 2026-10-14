@@ -16,6 +16,120 @@ FILE *fopen_regular(const char *path, char *err, size_t err_cap) {
     f = fopen(path, "r");
     return f;
 }
+/* Every run of a module is an environment that holds the module's functions, and each of those
+ * functions holds the environment (its closure), so reference counts alone never free a run, not
+ * even once nothing else refers to it: its functions kept their slots in the function table for
+ * good. import keeps one reference to each run and, after each import, frees the runs nothing
+ * outside the runs refers to. It counts the references the runs, and the lists, dicts and
+ * functions they hold, hold to one another (trial deletion, as cycle collectors do): whatever has
+ * more references than those is in use from outside, and so is all it holds; a run that is not is
+ * unreachable, and emptying it frees it and its functions. */
+static Env **mod_runs;
+static int mod_runs_n, mod_runs_cap;
+typedef struct { void *p; int64_t refs; int env, live; } RunNode;
+typedef struct { RunNode *n; int len, cap, *slot, nslot, *stack, top; } RunGraph;
+static uint32_t run_hash(const void *p) { uintptr_t u = (uintptr_t)p; return (uint32_t)((u >> 4) ^ (u >> 20)); }
+static int run_find(RunGraph *g, const void *p) {
+    for (uint32_t h = run_hash(p) & (uint32_t)(g->nslot - 1); g->slot[h]; h = (h + 1) & (uint32_t)(g->nslot - 1))
+        if (g->n[g->slot[h] - 1].p == p) return g->slot[h] - 1;
+    return -1;
+}
+static int run_add(RunGraph *g, void *p, int env, int64_t refs) {
+    if (2 * (g->len + 1) > g->nslot) {
+        g->nslot = g->nslot ? 2 * g->nslot : 64;
+        free(g->slot);
+        g->slot = x_calloc((size_t)g->nslot, sizeof(int), "import");
+        for (int i = 0; i < g->len; i++) {
+            uint32_t h = run_hash(g->n[i].p) & (uint32_t)(g->nslot - 1);
+            while (g->slot[h]) h = (h + 1) & (uint32_t)(g->nslot - 1);
+            g->slot[h] = i + 1;
+        }
+    }
+    if (g->len == g->cap) {
+        g->cap = g->cap ? 2 * g->cap : 64;
+        g->n = x_realloc(g->n, (size_t)g->cap * sizeof(RunNode), "import");
+        g->stack = x_realloc(g->stack, (size_t)g->cap * sizeof(int), "import");
+    }
+    uint32_t h = run_hash(p) & (uint32_t)(g->nslot - 1);
+    while (g->slot[h]) h = (h + 1) & (uint32_t)(g->nslot - 1);
+    g->slot[h] = g->len + 1;
+    g->n[g->len] = (RunNode){ p, refs, env, 0 };
+    return g->len++;
+}
+/* One reference: counted off its target, or (mark) making it live. env is 1 for an environment's
+ * parent, which is followed only to a run (the parent of a run is the importer's environment, whose
+ * values the walk would otherwise visit at every import), and 2 for a function's closure (a run, or
+ * the call that made the function); values that hold no references are left out. */
+static void run_ref(RunGraph *g, void *p, int env, int mark) {
+    V *v = p;
+    if (!p || (!env && !(v->t == T_LIST || v->t == T_DICT || v->t == T_TABLE || (v->t == T_FN && v->n != -1))))
+        return;
+    int j = run_find(g, p);
+    if (j < 0) {
+        if (env == 1) return;
+        j = run_add(g, p, env != 0, env ? ((Env *)p)->rc : v->rc);
+    }
+    if (!mark) g->n[j].refs--;
+    else if (!g->n[j].live) { g->n[j].live = 1; g->stack[g->top++] = j; }
+}
+/* The references node i holds: what v_free and env_free let go of. */
+static void run_refs(RunGraph *g, int i, int mark) {
+    if (g->n[i].env) {
+        Env *e = g->n[i].p;
+        for (int k = 0; k < e->len; k++) run_ref(g, e->vals[k], 0, mark);
+        run_ref(g, e->parent, 1, mark);
+        return;
+    }
+    V *v = g->n[i].p;
+    switch (v->t) {
+    case T_LIST: for (int64_t k = 0; k < v->n; k++) run_ref(g, v->L[k], 0, mark); break;
+    case T_DICT: case T_TABLE: run_ref(g, v->keys, 0, mark); run_ref(g, v->vals, 0, mark); break;
+    case T_FN:
+        run_ref(g, v->params, 0, mark);
+        run_ref(g, v->defaults, 0, mark);
+        run_ref(g, v->closure, 2, mark);
+        break;
+    default: break;
+    }
+}
+static void keep_run(Env *e) {
+    if (mod_runs_n == mod_runs_cap) {
+        mod_runs_cap = mod_runs_cap ? 2 * mod_runs_cap : 16;
+        mod_runs = x_realloc(mod_runs, (size_t)mod_runs_cap * sizeof(Env *), "import");
+    }
+    env_ref(e);
+    mod_runs[mod_runs_n++] = e;
+}
+static void free_unreachable_runs(void) {
+    RunGraph g = {0};
+    for (int i = 0; i < mod_runs_n; i++) run_add(&g, mod_runs[i], 1, mod_runs[i]->rc - 1);
+    for (int i = 0; i < g.len; i++) run_refs(&g, i, 0);
+    for (int i = 0; i < g.len; i++) {
+        if (g.n[i].refs <= 0 || g.n[i].live) continue;
+        g.n[i].live = 1;
+        g.stack[g.top++] = i;
+        while (g.top) run_refs(&g, g.stack[--g.top], 1);
+    }
+    /* empty each unreachable environment (a run, or a call whose function it holds), holding it
+     * meanwhile, then let go of it, and of the runs' references */
+    for (int i = 0; i < g.len; i++)
+        if (g.n[i].env && !g.n[i].live) env_ref(g.n[i].p);
+    for (int i = 0; i < g.len; i++) {
+        Env *r = g.n[i].p;
+        if (!g.n[i].env || g.n[i].live) continue;
+        for (int k = 0; k < r->len; k++) { free(r->names[k]); v_free(r->vals[k]); }
+        r->len = 0;
+    }
+    int kept = 0;
+    for (int i = 0; i < g.len; i++) {
+        if (!g.n[i].env) continue;
+        if (g.n[i].live) { if (i < mod_runs_n) mod_runs[kept++] = g.n[i].p; continue; }
+        if (i < mod_runs_n) env_free(g.n[i].p);
+        env_free(g.n[i].p);
+    }
+    mod_runs_n = kept;
+    free(g.n); free(g.slot); free(g.stack);
+}
 static const char *SHAKTI_SQL_FLAG = "__shakti_sql__";
 static int is_sql_import(const char *name) {
     P(!name || !name[0],0)
@@ -104,6 +218,7 @@ V *do_import(const char *name, Env *e) {
         int stray = g_breaking || g_continuing || g_returning;
         shakti_clear_flow();
         v_free(r);
+        keep_run(mod_env);
         if (stray) {
             node_free(prog);
             free(buf);
@@ -152,5 +267,6 @@ V *do_import(const char *name, Env *e) {
     }
     v_free(mod_dict);
     env_free(mod_env);
+    free_unreachable_runs();
     return v_nil();
 }

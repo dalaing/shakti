@@ -439,6 +439,10 @@ t : table(a:1 2; b:3 4)
 k : ktable(a:1, b:2)
 ```
 
+A table's `list` column can't grow or shrink, whatever holds it: `t.a.pop()`, `pop(t.a)`, `t["a"].append(x)`, `getattr(t, "a").pop()`, a function popping its parameter (`f(t.a)`), and `c.append(x)` after `c: t.a` are all error values (`append: a table column's length is fixed; copy it with list() first`). A list that has been a table's column stays fixed for good, even once the table is gone or the column is replaced (`t.a: y`, `insert`); `list(t.a)`, a slice (`t.a[0:2]`) or `+` gives a copy that can grow or shrink. An item of a column can still be assigned (`t.a[0]: 9`, or `c[0]: 9` after `c: t.a`), and the table sees it.
+
+A `list` put into a table (`table(a: x)`, `table(d)`, `t.a: x`) is copied as it goes in when anything else also holds it (a name, a dict, another list), which takes time in proportion to its length, so `x` stays a list of its own: after `table(a: x)`, `x.append(1)` and `x[0]: 9` don't change the table. A list nothing else holds (`table(a: list(x))`) isn't copied. A vector or matrix column is shared with whatever else holds it (after `table(a: v)`, `v[0]: 9` is seen in the table), since append and pop refuse it anyway. Two tables can share a list column (`table(a: t.a)` takes `t`'s own column as it is), since neither can change its length.
+
 ## I/O and JSON
 
 - `read(path)`, `write(path, text)`, `readlines(path)`

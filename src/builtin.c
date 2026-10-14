@@ -1587,9 +1587,13 @@ static V *bi_filter(V**a,in,Env*e){
     }
     V*r=v_list(out);memcpy(r->L,tmp,out*sizeof(V*));free(tmp);return r;
 }
+#define COLUMN_FIXED ": a table column's length is fixed; copy it with list() first"
 static V *bi_append(V**a,in){P(n<2||a[0]->t!=T_LIST,v_err("append(list,val)"))
+    P(v_is_column(a[0]),v_err("append" COLUMN_FIXED))
     v_list_append(a[0], a[1]); return v_nil();}
-static V *bi_pop(V**a,in){P(n<1||a[0]->t!=T_LIST||a[0]->n==0,v_err("pop"))
+static V *bi_pop(V**a,in){P(n<1||a[0]->t!=T_LIST,v_err("pop"))
+    P(v_is_column(a[0]),v_err("pop" COLUMN_FIXED))
+    P(a[0]->n==0,v_err("pop"))
     return a[0]->L[--a[0]->n];}
 static V *bi_keys(V**a,in){return n>0&&(a[0]->t==T_DICT||a[0]->t==T_TABLE)?v_copy(a[0]->keys):v_list(0);}
 static V *bi_values(V**a,in){return n>0&&(a[0]->t==T_DICT||a[0]->t==T_TABLE)?v_copy(a[0]->vals):v_list(0);}
@@ -1605,7 +1609,10 @@ static V *bi_table(V**a,in,V**kwn,V**kwv,int nkw){
         V*k=list_ref_elems(a[0]->keys),*v=list_ref_elems(a[0]->vals);
         V*r=v_table(k,v);v_free(k);v_free(v);return r;}
     if(nkw>0){V*p=v_list(nkw),*d=v_list(nkw);
-        for(int i=0;i<nkw;i++){p->L[i]=v_ref(kwn[i]);d->L[i]=v_ref(kwv[i]);}
+        /* a list only this call holds is handed over, so v_table marks it a column
+         * rather than copying it as it copies one that something else also holds */
+        for(int i=0;i<nkw;i++){p->L[i]=v_ref(kwn[i]);
+            if(kwv[i]->t==T_LIST&&kwv[i]->rc==1){d->L[i]=kwv[i];kwv[i]=NULL;}else d->L[i]=v_ref(kwv[i]);}
         V*r=v_table(p,d);v_free(p);v_free(d);return r;}
     return v_err("table()");}
 static V *bi_columns(V**a,in){return n>0&&a[0]->t==T_TABLE?v_copy(a[0]->keys):v_err("columns()");}
@@ -2531,6 +2538,9 @@ static BiCall bi_find(const char *name) {
     const BiEntry *hit = bsearch(&key, bi_tab, sizeof bi_tab / sizeof bi_tab[0], sizeof *hit, bi_name_cmp);
     return hit ? hit->fn : NULL;
 }
+/* Call builtin name. The caller keeps and frees args and kwv; a builtin may take over a
+ * keyword argument's value instead (table() does), leaving NULL in its kwv slot, which the
+ * caller's v_free(NULL) then skips. */
 V *builtin_call(const char *name,V **args,int nargs,V **kwn,V **kwv,int nkw,Env *e){
     BiCall fn;
     if(!strcmp(name,"clock") || !strcmp(name,"timer")){

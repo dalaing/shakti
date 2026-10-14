@@ -450,6 +450,10 @@ len(m)      # row count
 shape(m)    # [rows, cols]
 ```
 
+Reading `x[i, j]` indexes `x[i]` with `j`. An assignment takes one index, or two for a
+matrix: `x[0, 1]: v` on a list of lists is an error value ("cannot assign to list with 2
+indices"); `x[0][1]: v` writes into the item.
+
 ### Operators
 
 | Operator | Meaning |

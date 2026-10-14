@@ -1448,7 +1448,12 @@ V *eval(Node *n, Env *e) {
                 case T_BVEC: return v_bvec(x);
                 case T_CVEC: return v_cvec(x);
                 case T_FVEC: return v_fvec(x);
-                case T_IVEC: return v_ivec(x);
+                case T_IVEC: {
+                    /* v_ivec leaves its items for the caller to fill */
+                    V *r = v_ivec(x);
+                    memset(r->J, 0, (size_t)x * sizeof(int64_t));
+                    return r;
+                }
                 case T_BMAT: return v_bmat(x,0);
                 case T_CMAT: return v_cmat(x,0);
                 case T_FMAT: return v_fmat(x,0);

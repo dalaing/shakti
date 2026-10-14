@@ -6,6 +6,7 @@
 #include "iefs_io.h"
 #include "iefs_map.h"
 #endif
+#include <limits.h>
 #include <stdlib.h>
 
 void shakti_clear_flow(void) {
@@ -576,12 +577,16 @@ static V *list_of(V **elems, int nch) {
     return r;
 }
 
-/* Evaluate a call's arguments, in source order: positional into args, `name: value` into
-   kwnames/kwvals (each with room for every keyword argument; with positional_names, for every
-   argument, as a bare name argument is then passed as `name: name`). */
-static void eval_call_args(Node *n, Env *e, int positional_names, V **args, int *nargsp,
-                           V **kwnames, V **kwvals, int *nkwp) {
-    int nargs = 0, nkw = 0;
+/* Evaluate a call's arguments, in source order: positional into *argsp (grown for `*xs`, which
+   spreads a list, vector or matrix: a matrix by rows), `name: value` into kwnames/kwvals (each
+   with room for every keyword argument; with positional_names, for every argument, as a bare name
+   argument is then passed as `name: name`). NULL; or, when a `*` argument is not a list, vector or
+   matrix, an error value, and when evaluating it raised, None with the error pending (the three
+   arrays are freed then). */
+static V *eval_call_args(Node *n, Env *e, int positional_names, V ***argsp, int *nargsp,
+                         V **kwnames, V **kwvals, int *nkwp) {
+    int cap = n->nch, nargs = 0, nkw = 0;
+    V **args = *argsp;
     for(int i=1; i<n->nch; i++) {
         if(n->ch[i]->type == N_KWARG) {
             kwnames[nkw] = v_str(n->ch[i]->sval);
@@ -591,11 +596,35 @@ static void eval_call_args(Node *n, Env *e, int positional_names, V **args, int 
             kwnames[nkw] = v_str(n->ch[i]->sval);
             kwvals[nkw] = eval(n->ch[i], e);
             nkw++;
+        } else if (n->ch[i]->type == N_SPLAT) {
+            V *xs = eval(n->ch[i]->ch[0], e);
+            V *err = NULL;
+            if (g_error) err = v_nil();   /* it raised: that error is pending */
+            else if (xs->t == T_ERR) err = xs;
+            else if (xs->t != T_LIST && !is_vec_t(xs->t) && !is_mat_t(xs->t))
+                err = v_errf("* argument must be a list, vector or matrix, not %s", type_name(xs->t));
+            else if (xs->n > INT_MAX - nargs - n->nch)
+                err = v_err("* argument has too many items");
+            if (err) {
+                if (err != xs) v_free(xs);
+                for(int j=0;j<nargs;j++) v_free(args[j]);
+                for(int j=0;j<nkw;j++) { v_free(kwnames[j]); v_free(kwvals[j]); }
+                free(args); free(kwnames); free(kwvals);
+                *argsp = NULL;
+                return err;
+            }
+            if (nargs + xs->n + n->nch > cap) {
+                cap = nargs + (int)xs->n + n->nch;
+                args = x_realloc(args, (size_t)cap * sizeof(V*), "call");
+            }
+            for(int64_t j=0; j<xs->n; j++) args[nargs++] = col_get(xs, j);
+            v_free(xs);
         } else {
             args[nargs++] = eval(n->ch[i], e);
         }
     }
-    *nargsp = nargs; *nkwp = nkw;
+    *argsp = args; *nargsp = nargs; *nkwp = nkw;
+    return NULL;
 }
 
 /* Bind a call's arguments to a function's parameters in ce. Positional arguments fill the
@@ -636,12 +665,13 @@ static int names_dict_builtin(V *fn) {
 }
 
 /* append and pop change their first argument in place: a shared list there is copied first, into
-   the name or index the call's first argument (n->ch[1]) is; -1 when it has no such place. */
+   the name or index the call's first argument (n->ch[1]) is; -1 when it has no such place (a
+   spread `*xs` has none). */
 static int cow_first_arg(Env *e, const char *builtin, Node *n, V **args, int nargs) {
     if ((strcmp(builtin, "pop") && strcmp(builtin, "append")) || nargs < 1 || n->nch < 2 ||
         n->ch[1]->type == N_KWARG)
         return 0;
-    return cow_list_arg(e, n->ch[1], &args[0]);
+    return cow_list_arg(e, n->ch[1]->type == N_SPLAT ? NULL : n->ch[1], &args[0]);
 }
 
 /* A builtin as a value (bound to a name, held in a dict, passed as an argument) is a function
@@ -1596,16 +1626,23 @@ V *eval(Node *n, Env *e) {
             const char *method = fn_node->sval;
             int nargs_total = n->nch - 1;
             V **args = calloc(nargs_total+1, sizeof(V*));
-            int nkwarg = 0;
-            for(int i=1; i<n->nch; i++) nkwarg += n->ch[i]->type == N_KWARG;
+            int nkwarg = 0, plain = 1;
+            for(int i=1; i<n->nch; i++) {
+                int t = n->ch[i]->type;
+                nkwarg += t == N_KWARG;
+                plain &= t != N_KWARG && t != N_SPLAT;
+            }
             V **kwnames = NULL, **kwvals = NULL;
             int nargs = 0, nkw = 0;
-            if(!nkwarg) {   /* most method calls: positional arguments only, and no keyword arrays */
+            if(plain) {   /* most method calls: plain positional arguments, no keyword arrays */
                 for(int i=1; i<n->nch; i++) args[nargs++] = eval(n->ch[i], e);
             } else {
-                kwnames = calloc(nkwarg, sizeof(V*));
-                kwvals = calloc(nkwarg, sizeof(V*));
-                eval_call_args(n, e, 0, args, &nargs, kwnames, kwvals, &nkw);
+                if(nkwarg) {
+                    kwnames = calloc(nkwarg, sizeof(V*));
+                    kwvals = calloc(nkwarg, sizeof(V*));
+                }
+                V *err = eval_call_args(n, e, 0, &args, &nargs, kwnames, kwvals, &nkw);
+                if(err) { v_free(obj); return err; }
             }
             V *attr = NULL;
             if(obj->t == T_DICT) {
@@ -1664,7 +1701,8 @@ V *eval(Node *n, Env *e) {
             if (positional_names && strcmp(fn_node->sval, "dict") && strcmp(fn_node->sval, "ktable"))
                 positional_names = names_dict_builtin(env_get(e, fn_node->sval)) && !is_builtin(fn_node->sval);
         }
-        eval_call_args(n, e, positional_names, args, &nargs, kwnames, kwvals, &nkw);
+        V *err = eval_call_args(n, e, positional_names, &args, &nargs, kwnames, kwvals, &nkw);
+        if(err) return err;
         if(fn_node->type == N_NAME && is_builtin(fn_node->sval)) {
             if (cow_first_arg(e, fn_node->sval, n, args, nargs) < 0) {
                 for(int i=0;i<nargs;i++) v_free(args[i]);

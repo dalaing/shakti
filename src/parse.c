@@ -153,6 +153,12 @@ static int is_call_arg_sep(Lexer *l, int table_call) {
     return t == T_COMMA_ || (table_call && t == T_SEMI_);
 }
 static Node *parse_call_arg(Lexer *l) {
+    if(lex_peek(l).type == T_STAR_) {
+        lex_next(l);
+        Node *sp = node_new(N_SPLAT);
+        node_add(sp, parse_expr(l));
+        return sp;
+    }
     Node *arg = parse_expr(l);
     if(arg && arg->type == N_NAME && lex_peek(l).type == T_COLON_) {
         lex_next(l);

@@ -72,6 +72,11 @@ static void node_sprint_rec(Node *n, FILE *fp) {
         }
         fputc(')', fp);
         return;
+    case N_SPLAT:   /* *xs in a call's arguments (not `*`, which prints multiplication) */
+        fputs("(splat ", fp);
+        node_sprint_rec(n->nch > 0 ? n->ch[0] : NULL, fp);
+        fputc(')', fp);
+        return;
     case N_EACH:
         fputs(n->nch >= 3 ? "(each2 " : "(each ", fp);
         for (int i = 0; i < n->nch; i++) {

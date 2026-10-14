@@ -291,6 +291,7 @@ enum {
     N_OUTER_JOIN = 45,
     N_CHARS = 46,
     N_CVECS = 47,  /* 0xHHHH… / 0cHHHH… even-length hex → list[char] */
+    N_SPLAT = 48,  /* *xs in a call's arguments */
 };
 
 enum {

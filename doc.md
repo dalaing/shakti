@@ -179,7 +179,10 @@ inlining is recovered with LTO on the default link (see [README build](README.md
 - **Bind** with `:` — `x: 1`, `a, b: (1, 2)`, `def f(n:2):`, `table(a:[1])`
 - `def f(a, *rest):` — `*rest` takes the remaining positional arguments, packed
   as a list literal of them would be (`f(0, 1, 2.5)` gives `rest` as
-  `[1.0, 2.5]`); parameters after `*rest` are passed by name
+  `[1.0, 2.5]`); parameters after `*rest` are passed by name. `f(*xs)` spreads
+  a list, vector or matrix (by rows) into positional arguments; `*rest` passed
+  on this way gives the callee the packed values (an int beside a float arrives
+  as a float, equal-length vectors as a matrix's rows)
 - **Compare** with `=` — `if x = 1:`, `while i < len(s):`
 - Dict literals and slices keep `:` — `{k: v}`, `a[1:3]`
 - `==` is not supported

@@ -1616,10 +1616,10 @@ static V *bi_table(V**a,in,V**kwn,V**kwv,int nkw){
         V*k=list_ref_elems(a[0]->keys),*v=list_ref_elems(a[0]->vals);
         V*r=v_table(k,v);v_free(k);v_free(v);return r;}
     if(nkw>0){V*p=v_list(nkw),*d=v_list(nkw);
-        /* a list only this call holds is handed over, so v_table marks it a column
-         * rather than copying it as it copies one that something else also holds */
+        /* a value only this call holds is handed over, so v_table can mark it a column
+         * without copying it */
         for(int i=0;i<nkw;i++){p->L[i]=v_ref(kwn[i]);
-            if(kwv[i]->t==T_LIST&&kwv[i]->rc==1){d->L[i]=kwv[i];kwv[i]=NULL;}else d->L[i]=v_ref(kwv[i]);}
+            if(kwv[i]->rc==1){d->L[i]=kwv[i];kwv[i]=NULL;}else d->L[i]=v_ref(kwv[i]);}
         V*r=v_table(p,d);v_free(p);v_free(d);return r;}
     return v_err("table()");}
 static V *bi_columns(V**a,in){return n>0&&a[0]->t==T_TABLE?v_copy(a[0]->keys):v_err("columns()");}

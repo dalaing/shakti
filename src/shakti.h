@@ -99,7 +99,7 @@ enum {
  *   - T_INPUT uses j (mode) and s (prompt) together.
  *   - T_SUBPROCESS uses j (PTY fd), n (pid, then 0/-1 after wait), bits (exit/signal).
  *   - T_ERR uses bits 1 to mark v_loop_err().
- *   - bits also holds V_COLUMN on a list that is a table's column.
+ *   - bits also holds V_COLUMN on a list, vector or matrix that is a table's column.
  *   - T_FN uses j (body AST index) and params/defaults/closure together.
  *     Builtin wrappers (n == -1) store the name in s instead of params.
  *   - bits, owner_kind, map_reg apply across numeric/buffer types.
@@ -359,18 +359,19 @@ V *v_list(int64_t n);
 void v_list_append(V *v, V *item);
 /* If *p is a shared list, replace it with a shallow clone and drop our ref. */
 void v_list_unshare(V **p);
-/* A list that is a table's column is marked in bits, above the lane width. A list so
- * marked is fixed in length: append and pop refuse it, so a name or a parameter that holds
- * the column (c: t.a, f(t.a)) can't change the table's height, and tables can share
- * columns. A vector or matrix column isn't marked: append and pop refuse it anyway. */
+/* A table's column (a list, vector or matrix) is marked in bits, above the lane width.
+ * A list so marked is fixed in length: append and pop refuse it, so a name or a parameter
+ * that holds the column (c: t.a, f(t.a)) can't change the table's height, and tables can
+ * share columns. Append and pop refuse a vector or matrix anyway; it is marked so that a
+ * table made from another's columns (table(a: t.a)) shares it rather than copying it. */
 enum { V_COLUMN = 1 << 16 };
 static inline int v_is_column(const V *v) {
     return v && (v->bits & V_COLUMN);
 }
-/* Make *p fit to be a table's column: a list that isn't a column yet and that something
- * else also holds is replaced by its own copy (our ref dropped), costing time in its
- * length, and the list is then marked a column. Anything else (a vector or matrix
- * among them) is left as it is, shared with whatever else holds it. */
+/* Make *p fit to be a table's column: a list, vector or matrix that isn't a column yet and
+ * that something else also holds is replaced by its own copy (our ref dropped), costing
+ * time and memory in its length, and is then marked a column. Anything else is left as it
+ * is. */
 void v_table_column(V **p);
 void v_list_append_own(V *v, V *item);
 V *v_dict(V *keys, V *vals);

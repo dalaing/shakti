@@ -177,6 +177,9 @@ inlining is recovered with LTO on the default link (see [README build](README.md
 ## Core syntax
 
 - **Bind** with `:` — `x: 1`, `a, b: (1, 2)`, `def f(n:2):`, `table(a:[1])`
+- `def f(a, *rest):` — `*rest` takes the remaining positional arguments, packed
+  as a list literal of them would be (`f(0, 1, 2.5)` gives `rest` as
+  `[1.0, 2.5]`); parameters after `*rest` are passed by name
 - **Compare** with `=` — `if x = 1:`, `while i < len(s):`
 - Dict literals and slices keep `:` — `{k: v}`, `a[1:3]`
 - `==` is not supported

@@ -536,6 +536,46 @@ V *eval_fn(Node *body, Env *e) {
     return r;
 }
 
+/* The value of a list literal of these items (a typed vector or matrix when they agree).
+   Takes the items, not the array. */
+static V *list_of(V **elems, int nch) {
+    int all_int=1, all_u8=1, all_num=1, all_bool=1;
+    for(int i=0;i<nch;i++) {
+        if(elems[i]->t != T_INT && elems[i]->t != T_CHAR) all_int = 0;
+        if(elems[i]->t != T_CHAR) all_u8 = 0;
+        if(elems[i]->t != T_INT && elems[i]->t != T_FLOAT && elems[i]->t != T_CHAR) all_num = 0;
+        if(elems[i]->t != T_BOOL) all_bool = 0;
+    }
+    if(nch > 0 && all_u8) {
+        V *r = v_cvec(nch);
+        i(nch,{r->B[i]=(unsigned char)elems[i]->j; v_free(elems[i]);})
+        return r;
+    }
+    if(nch > 0 && all_int) {
+        V *r = v_ivec(nch);
+        i(nch,{r->J[i]=elems[i]->j; v_free(elems[i]);})
+        return r;
+    }
+    if(nch > 0 && all_num) {
+        V *r = v_fvec(nch);
+        i(nch,{r->F[i]=to_float(elems[i]); v_free(elems[i]);})
+        return r;
+    }
+    if(nch > 0 && all_bool) {
+        V *r = v_bvec(nch);
+        i(nch,{r->B[i]=elems[i]->j?1:0; v_free(elems[i]);})
+        return r;
+    }
+    V *mat = try_promote_matrix(elems, nch);
+    if (mat) {
+        for (int i = 0; i < nch; i++) v_free(elems[i]);
+        return mat;
+    }
+    V *r = v_list(nch);
+    i(nch,r->L[i] = elems[i])
+    return r;
+}
+
 /* Evaluate a call's arguments, in source order: positional into args, `name: value` into
    kwnames/kwvals (each with room for every keyword argument; with positional_names, for every
    argument, as a bare name argument is then passed as `name: name`). */
@@ -559,20 +599,34 @@ static void eval_call_args(Node *n, Env *e, int positional_names, V **args, int 
 }
 
 /* Bind a call's arguments to a function's parameters in ce. Positional arguments fill the
-   parameters in order, defaults the parameters after them; then each `name: value`. A parameter
-   with no argument and no default (NULL in defaults) is left unbound. */
+   parameters in order; a `*name` parameter takes the rest of them, as a list literal of them would
+   hold them, and the parameters after it are bound by name or default; then each `name: value`,
+   but one naming the `*name` parameter, which takes positional arguments only. A parameter with
+   no argument and no default (NULL in defaults) is left unbound. */
 void fn_bind_args(Env *ce, V *params, V *defaults, V **args, int nargs, V **kwn, V **kwv, int nkw) {
     int k = 0;
     for(int i=0; i<params->n; i++) {
         const char *p = params->L[i]->s;
-        if(k < nargs) {
+        if(p[0] == '*') {
+            V **rest = x_calloc((size_t)(nargs - k) + 1, sizeof(V*), "call");
+            for(int j=k; j<nargs; j++) rest[j-k] = v_ref(args[j]);
+            V *r = list_of(rest, nargs - k);
+            free(rest);
+            env_set(ce, p + 1, r);
+            v_free(r);
+            k = nargs;
+        } else if(k < nargs) {
             env_set(ce, p, args[k++]);
         } else if(defaults && i < defaults->n && defaults->L[i]) {
             env_set(ce, p, defaults->L[i]);
         }
     }
-    for(int i=0;i<nkw;i++)
-        env_set(ce, kwn[i]->s, kwv[i]);
+    for(int i=0;i<nkw;i++) {
+        int rest = 0;
+        for(int j=0; j<params->n && !rest; j++)
+            rest = params->L[j]->s[0] == '*' && !strcmp(params->L[j]->s + 1, kwn[i]->s);
+        if(!rest) env_set(ce, kwn[i]->s, kwv[i]);
+    }
 }
 
 /* dict and ktable, called with only bare names (dict(a, b)), take them as `a: a, b: b`, called by
@@ -975,45 +1029,11 @@ V *eval(Node *n, Env *e) {
     case N_LIST: {
         int nch = n->nch;
         V **elems = calloc(nch?nch:1, sizeof(V*));
-        int all_int=1, all_u8=1, all_num=1, all_bool=1;
         for(int i=0;i<nch;i++) {
             elems[i] = eval(n->ch[i], e);
             if(g_error) { for(int j=0;j<=i;j++) v_free(elems[j]); free(elems); return v_nil(); }
-            if(elems[i]->t != T_INT && elems[i]->t != T_CHAR) all_int = 0;
-            if(elems[i]->t != T_CHAR) all_u8 = 0;
-            if(elems[i]->t != T_INT && elems[i]->t != T_FLOAT && elems[i]->t != T_CHAR) all_num = 0;
-            if(elems[i]->t != T_BOOL) all_bool = 0;
         }
-        if(nch > 0 && all_u8) {
-            V *r = v_cvec(nch);
-            i(nch,{r->B[i]=(unsigned char)elems[i]->j; v_free(elems[i]);})
-            free(elems); return r;
-        }
-        if(nch > 0 && all_int) {
-            V *r = v_ivec(nch);
-            i(nch,{r->J[i]=elems[i]->j; v_free(elems[i]);})
-            free(elems); return r;
-        }
-        if(nch > 0 && all_num) {
-            V *r = v_fvec(nch);
-            i(nch,{r->F[i]=to_float(elems[i]); v_free(elems[i]);})
-            free(elems); return r;
-        }
-        if(nch > 0 && all_bool) {
-            V *r = v_bvec(nch);
-            i(nch,{r->B[i]=elems[i]->j?1:0; v_free(elems[i]);})
-            free(elems); return r;
-        }
-        {
-            V *mat = try_promote_matrix(elems, nch);
-            if (mat) {
-                for (int i = 0; i < nch; i++) v_free(elems[i]);
-                free(elems);
-                return mat;
-            }
-        }
-        V *r = v_list(nch);
-        i(nch,r->L[i] = elems[i])
+        V *r = list_of(elems, nch);
         free(elems);
         return r;
     }

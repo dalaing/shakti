@@ -938,35 +938,50 @@ static Node *parse_for(Lexer *l) {
     node_add(n, body);
     return n;
 }
+static char *star_name(int star, const char *name) {
+    char *s = x_malloc(strlen(name) + (size_t)star + 1, "parse_def");
+    memset(s, '*', (size_t)star);
+    strcpy(s + star, name);
+    return s;
+}
+/* One parameter: `name`, `name: default`, or `*name`, which is kept as the parameter's name, star
+   and all: it takes the rest of the positional arguments, so it has no default, and a def has at
+   most one. */
+static void parse_param(Lexer *l, Node *params, Node *defaults, int *nrest) {
+    int star = 0;
+    const char *stars = NULL;
+    if(lex_peek(l).type == T_STAR_) { lex_next(l); star = 1; stars = "*"; }
+    if(lex_peek(l).type == T_DSTAR_) { lex_next(l); stars = "**"; }
+    if(stars && lex_peek(l).type != T_NAME_) {
+        parse_fail("parse error: expected a parameter name after %s", stars);
+        int t = lex_peek(l).type;   /* skip the stray token, so the error is the only one */
+        if(t != T_RPAREN_ && t != T_COMMA_ && t != T_NEWLINE_ && t != T_EOF_) lex_next(l);
+        return;
+    }
+    Token p = lex_next(l);
+    Node *pn = node_new(N_NAME); pn->sval = star_name(star, p.sval);
+    node_add(params, pn);
+    if(star && (*nrest)++)
+        parse_fail("parse error: a second *name parameter (*%s)", p.sval);
+    if(lex_peek(l).type == T_COLON_) {
+        lex_next(l); node_add(defaults, parse_expr(l));
+        if(star) parse_fail("parse error: *%s takes the rest of the arguments: it has no default", p.sval);
+    } else {
+        node_add(defaults, NULL);   /* no default (a default of None is a None node) */
+    }
+}
 static Node *parse_def(Lexer *l) {
     Token name = lex_next(l);
     expect(l, T_LPAREN_);
     Node *params = node_new(N_LIST);
     Node *defaults = node_new(N_LIST);
+    int nrest = 0;
     if(lex_peek(l).type != T_RPAREN_) {
-        if(lex_peek(l).type == T_STAR_) { lex_next(l); }
-        if(lex_peek(l).type == T_DSTAR_) { lex_next(l); }
-        Token p = lex_next(l);
-        Node *pn = node_new(N_NAME); pn->sval = strdup(p.sval);
-        node_add(params, pn);
-        if(lex_peek(l).type == T_COLON_) {
-            lex_next(l); node_add(defaults, parse_expr(l));
-        } else {
-            node_add(defaults, NULL);   /* no default (a default of None is a None node) */
-        }
+        parse_param(l, params, defaults, &nrest);
         while(lex_peek(l).type == T_COMMA_) {
             lex_next(l);
             if(lex_peek(l).type == T_RPAREN_) break;
-            if(lex_peek(l).type == T_STAR_) { lex_next(l); }
-            if(lex_peek(l).type == T_DSTAR_) { lex_next(l); }
-            p = lex_next(l);
-            pn = node_new(N_NAME); pn->sval = strdup(p.sval);
-            node_add(params, pn);
-            if(lex_peek(l).type == T_COLON_) {
-                lex_next(l); node_add(defaults, parse_expr(l));
-            } else {
-                node_add(defaults, NULL);
-            }
+            parse_param(l, params, defaults, &nrest);
         }
     }
     expect(l, T_RPAREN_);

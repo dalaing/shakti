@@ -411,7 +411,7 @@ V *eval(Node *n, Env *e);
 /* Evaluate a user-function body with interpreter call-depth accounting. */
 V *eval_fn(Node *body, Env *e);
 /* Bind a call's positional and keyword arguments to a user function's parameters in ce
-   (defaults fill the parameters no argument is given for). */
+   (`*name` takes the rest of the positional arguments; defaults fill the others). */
 void fn_bind_args(Env *ce, V *params, V *defaults, V **args, int nargs, V **kwn, V **kwv, int nkw);
 int shakti_lang_main(int argc, char **argv);
 V *table_load(const char *path, V *columns_opt);

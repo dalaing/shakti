@@ -11,6 +11,9 @@ diff
 - bind    x : 1                    x = 1
 - compare if x = 1:                if x == 1:  (== error)
 - default def f(n:2):              def f(n=2):
+- rest    def f(*a):               def f(*a):
+          a packs as [..] would    a is a tuple
+          f(1, 2.5): a [1.0, 2.5]
 - each    abs@ xs · xs add@ ys     map / listcomp / zip
 - matmul  mmul(a, b)               a @ b (numpy)
           @ is each, not matmul
